@@ -1,4 +1,4 @@
-import type { Context, Volatile } from '@deepseek-ai/cordis';
+import { type Context, type Volatile } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import { SkillHub } from './hub.ts';
 export declare const name = "dsh-skillhub";

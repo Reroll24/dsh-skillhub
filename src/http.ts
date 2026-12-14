@@ -114,7 +114,7 @@ function toggleTarget(body: Record<string, unknown>): ToggleTarget {
 export function handleSkillHubHttp(
   hub: SkillHub,
   invalidate: () => void,
-  requestRejection?: (req: IncomingMessage) => 401 | 403 | undefined,
+  requestRejection?: (req: IncomingMessage) => 401 | 403 | 503 | undefined,
   mcp?: ReturnType<typeof installMcpVisibility>,
 ) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -128,7 +128,8 @@ export function handleSkillHubHttp(
       }
       const rejection = requestRejection(req)
       if (rejection !== undefined) {
-        send(res, rejection, { error: rejection === 401 ? 'unauthorized' : 'forbidden' })
+        const error = rejection === 401 ? 'unauthorized' : rejection === 503 ? 'authentication unavailable' : 'forbidden'
+        send(res, rejection, { error })
         return
       }
       if (req.method === 'GET' && path === '/mcp/catalog') {

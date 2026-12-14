@@ -65,6 +65,15 @@ test('an unauthenticated mutation is rejected before SkillHub changes state', as
   assert.equal(res.result.status, 401)
   assert.equal(invalidations, 0)
   assert.equal(hub.catalog({}).offered.length, 1)
+
+  const unavailable = response()
+  await handleSkillHubHttp(hub, () => { invalidations += 1 }, () => 503)(
+    request('/skillhub/toggle', { layer: 'global', kind: 'all', on: false }),
+    unavailable,
+  )
+  assert.equal(unavailable.result.status, 503)
+  assert.deepEqual(JSON.parse(unavailable.result.body), { error: 'authentication unavailable' })
+  assert.equal(invalidations, 0)
 })
 
 test('the SkillHub catalog requires existing Host authentication', async () => {

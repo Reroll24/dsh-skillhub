@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.11
+
+### 兼容
+
+- 适配 DeepSeek Harness **0.3.0-rc.1**（`@deepseek-ai/cordis@4.2.0`、`@deepseek-ai/schemastery@3.20.0`）。`engines.dsh` 与全部 `@deepseek-ai/dsh-*` peer 范围为 `>=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0`：接受 0.2.2-rc.x、稳定版 0.2.2、0.3.0-rc.1 与稳定版 0.3.0，拒绝 0.2.3、0.3.0 alpha 与 0.3.1。开发依赖钉在 `0.3.0-rc.1`（npm 上已有 `0.3.0-rc.2`，不能写成范围）。另加 `@deepseek-ai/dsh-app-boot@0.3.0-rc.1`，只用于开发期调用官方 `evaluatePluginCompatibility`。
+- Cordis peer 为 `^4.1.0 || ~4.2.0`，Schemastery peer 为 `^3.19.0 || ~3.20.0`。0.2.2 仍留在范围内：路由 `auth` 在 0.2.2 被忽略；`connection.admit` 与 `tools.getAll` 在缺失时回退到 `requestRejection` 与 `tools.schemas`。
+- 0.3.0-rc.1 破坏点：`connection.requestRejection` 删除，改走 `admit()`（拒绝码新增 503）。Cordis 把服务名 `connection.authentication` 映射到可追踪的 `connection` 代理上，直接调用代理的 `admit()` 会因未 inject 该服务而抛错；插件改为对原始服务实例调用，因此不必把 0.2.2 不存在的服务写进 `inject`。Web 路由默认 `auth: 'required'` 且在 handler 之前直接写纯文本，`/skillhub` 显式 `auth: 'anonymous'` 以保留 JSON 错误。`tools.schemas()` 删除，列表改走 `tools.getAll()`，缺失时回退 `schemas()`。客户端 `INLINE_SAFE` 与 `packages/client/tsdown.client.ts`（tag `dsh-v0.3.0-rc.1`）对齐。`useAnchoredPosition` 仍不在 primitives 导出中，继续使用本地 shim。
+
 ## 1.0.10
 
 ### 兼容

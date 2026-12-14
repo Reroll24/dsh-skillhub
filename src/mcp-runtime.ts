@@ -1,11 +1,20 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { McpHub, attributeMcpTool, computeDenyList, type McpCatalogQuery } from './mcp.ts'
 
+interface ToolName { name: string }
 interface Tools {
-  schemas(scope?: unknown): { name: string }[]
+  /** 0.3.0-rc.1 lists root entries here. 0.2.2 exposed the same names via `schemas`. */
+  getAll?(scope?: unknown): readonly ToolName[]
+  schemas?(scope?: unknown): readonly ToolName[]
   get(name: string, scope?: unknown): unknown
   restrict(filter: { deny: string[] }): () => void
   guard(fn: (exec: { name: string }) => string | undefined): () => void
+}
+
+function visibleTools(tools: Tools, scope?: unknown): readonly ToolName[] {
+  if (typeof tools.getAll === 'function') return tools.getAll(scope)
+  if (typeof tools.schemas === 'function') return tools.schemas(scope)
+  return []
 }
 interface Agent {
   id: string
@@ -33,7 +42,13 @@ export function installMcpVisibility(ctx: Context, hub: McpHub, discover = () =>
   const agents = new Map<Agent, { lift: () => void; guard: () => void; signature: string; dispose: () => void }>()
   let refreshing = false
   let disposed = false
-  const names = () => tools.schemas().map(t => t.name)
+  const names = () => {
+    try { return visibleTools(tools).map(tool => tool.name) }
+    catch (error) {
+      console.error('[dsh-skillhub] tool catalog unavailable', error)
+      return []
+    }
+  }
   const identity = (agent: Agent) => ({ sessionId: agent.session?.id ?? agent.session?.header?.id ?? agent.id, folder: agent.session?.header?.cwd })
   const problematic = (server: string, servers: string[]) => {
     if (servers.some(other => other !== server && (server.startsWith(`${other}__`) || other.startsWith(`${server}__`)))) return true
@@ -41,7 +56,7 @@ export function installMcpVisibility(ctx: Context, hub: McpHub, discover = () =>
       // A disposing agent context can throw here; "cannot prove clean" means
       // the server is reported problematic rather than trusted.
       try {
-        for (const tool of (agent.ctx.get('tools') as Tools).schemas(agent)) {
+        for (const tool of visibleTools(agent.ctx.get('tools') as Tools, agent)) {
           if (tool.name.startsWith(`mcp__${server}__`) && tools.get(tool.name) !== tools.get(tool.name, agent)) return true
         }
       } catch {

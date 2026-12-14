@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { Context, Volatile } from '@deepseek-ai/cordis'
+import { symbols, type Context, type Volatile } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-settings'
 import type { SkillProviderControl } from '@deepseek-ai/dsh-skill'
@@ -40,6 +40,38 @@ function defaultStoreDir(): string {
   return join(env('DSH_HOME') ?? join(homedir(), '.dsh'), 'skillhub')
 }
 
+type HostRequest = Parameters<ReturnType<typeof handleSkillHubHttp>>[0]
+type HostRejection = 401 | 403 | 503
+
+interface ConnectionAuth {
+  admit?: (request: HostRequest) => { readonly rejection?: HostRejection; readonly peer?: unknown }
+  requestRejection?: (request: HostRequest) => 401 | 403 | undefined
+}
+
+/**
+ * 0.3.0-rc.1 removed `requestRejection`. `admit` returns `{ rejection: 401 | 403 | 503 } | { peer }`.
+ * Cordis serves `connection.authentication` through the traceable `connection` proxy, so calling
+ * `admit` on that proxy throws unless this plugin injects a service 0.2.2 does not have.
+ * The raw service keeps the field captured by the connection plugin. 0.2.2 still has
+ * `requestRejection` as a wrapper over `admit` when `admit` itself is absent.
+ */
+function connectionAuth(ctx: Context): ConnectionAuth | undefined {
+  const traced = ctx.get('connection') as (ConnectionAuth & { [symbols.original]?: ConnectionAuth }) | undefined
+  if (traced === undefined) return undefined
+  return traced[symbols.original] ?? traced
+}
+
+function hostRejection(connection: ConnectionAuth | undefined, request: HostRequest): HostRejection | undefined {
+  if (connection === undefined) return 401
+  if (typeof connection.admit === 'function') {
+    const rejection = connection.admit(request)?.rejection
+    if (rejection === 401 || rejection === 403 || rejection === 503) return rejection
+    return undefined
+  }
+  if (typeof connection.requestRejection === 'function') return connection.requestRejection(request)
+  return 401
+}
+
 export function apply(ctx: Context, config: Config) {
   console.log('[my-plugins/dsh-skillhub] loaded')
   // The settings page stays registered when the plugin is disabled so the
@@ -63,18 +95,15 @@ export function apply(ctx: Context, config: Config) {
   })
   const mcp = installMcpVisibility(ctx, new McpHub({ storeDir: defaultStoreDir() }))
   const invalidate = () => { control?.invalidate() }
-  const connection = ctx.get('connection') as {
-    requestRejection: (request: Parameters<ReturnType<typeof handleSkillHubHttp>>[0]) => 401 | 403 | undefined
-  } | undefined
-  const handler = handleSkillHubHttp(
-    hub,
-    invalidate,
-    request => connection === undefined ? 401 : connection.requestRejection(request),
-    mcp,
-  )
+  const connection = connectionAuth(ctx)
+  const handler = handleSkillHubHttp(hub, invalidate, request => hostRejection(connection, request), mcp)
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/skillhub',
+    // 0.3.0 defaults unnamed routes to required auth and answers before the handler.
+    // Anonymous keeps the host trust check, then hostRejection applies connection.admit
+    // so the client still receives JSON. 0.2.2 ignores this field.
+    auth: 'anonymous',
     handler: (req, res) => { void handler(req, res) },
   }), 'dsh-skillhub http')
   const attached = new WeakSet<object>()
