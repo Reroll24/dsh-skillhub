@@ -353,35 +353,6 @@ export function SkillHubPanel(props: {
           <h4 className={css.emptyTitle}>{t('skills.empty.title')}</h4><p className={css.emptyDesc}>{t('skills.empty.desc')}</p>
         </div> : null}
         {catalog !== undefined && (allSkillCount > 0 || needle !== '' || showProjectGroup) ? <>
-        {showProjectGroupContent ? <section className={css.projectGroup} data-project-skills="" aria-label={t('project.group')}>
-          <div className={css.row} style={{ '--depth': '0' } as CSSProperties}>
-            <button type="button" className={css.chevron} aria-expanded={projectOpen}
-              aria-label={t(projectOpen ? 'collapse' : 'expand', { name: t('project.group') })}
-              onClick={() => setExpanded(current => ({ ...current, 'project-group': !(current['project-group'] ?? true) }))}>
-              <IconChevronRightOutlineRegular size={14} />
-            </button>
-            <div className={css.cell}><button type="button" className={css.nameBtn}
-              onClick={() => setExpanded(current => ({ ...current, 'project-group': !(current['project-group'] ?? true) }))}>
-              <span className={css.name}><span className={`${css.nameText} ${css.projectTitle}`}>{t('project.group')}</span>
-                {projectCount > 1 ? <Tag tone="quiet">{skillCountLabel(t, projectCount)}</Tag> : null}
-              </span>
-            </button></div>
-            <div className={css.actions}><Menu open={workspaceOpen} onClose={() => setWorkspaceOpen(false)}
-              onSelect={id => { setWorkspaceOpen(false); setPickedFolder(id) }} items={workspaceItems} align="end" compact portal
-              anchor={<button type="button" className={css.workspaceSelect} aria-haspopup="menu" aria-expanded={workspaceOpen}
-                aria-label={t('workspace.aria')} title={selectedWorkspace?.path ?? ''} onClick={() => setWorkspaceOpen(value => !value)}>
-                <IconFolderOpenOutlineRegular size={14} />
-                <span className={css.workspacePrefix}>{t('project.workspace')}</span>
-                <span className={css.workspaceName}>{selectedWorkspace?.title || selectedWorkspace?.path || ''}</span>
-                <IconChevronDownOutlineRegular size={14} />
-              </button>} /></div>
-          </div>
-          {projectOpen ? (mergedProjectChildren.length === 0
-            ? <p className={css.projectEmpty}>{t(needle === '' ? 'project.empty' : 'empty.search')}</p>
-            : mergedProjectChildren.map(node => <TreeNode key={node.kind === 'root-skill' ? node.id : node.path} node={node}
-                depth={1} needle={needle} expanded={expanded} setExpanded={setExpanded}
-                disabled={!layerReady || busy} t={t} onToggle={toggleIds} />)) : null}
-        </section> : null}
         {visibleHomes.map(home => {
           const children = clusterFlatPacks(home.children).filter(node => needle === '' || nodeMatches(node, needle))
           const hideHomeChrome = props.surface === 'popover' && catalog.tree.filter(row => row.children.length > 0).length <= 1
@@ -411,6 +382,35 @@ export function SkillHubPanel(props: {
             {homeOpen ? tree : null}
           </section>
         })}
+        {showProjectGroupContent ? <section className={css.projectGroup} data-project-skills="" aria-label={t('project.group')}>
+          <div className={css.row} style={{ '--depth': '0' } as CSSProperties}>
+            <button type="button" className={css.chevron} aria-expanded={projectOpen}
+              aria-label={t(projectOpen ? 'collapse' : 'expand', { name: t('project.group') })}
+              onClick={() => setExpanded(current => ({ ...current, 'project-group': !(current['project-group'] ?? true) }))}>
+              <IconChevronRightOutlineRegular size={14} />
+            </button>
+            <div className={css.cell}><button type="button" className={css.nameBtn}
+              onClick={() => setExpanded(current => ({ ...current, 'project-group': !(current['project-group'] ?? true) }))}>
+              <span className={css.name}><span className={`${css.nameText} ${css.projectTitle}`}>{t('project.group')}</span>
+                {projectCount > 1 ? <Tag tone="quiet">{skillCountLabel(t, projectCount)}</Tag> : null}
+              </span>
+            </button></div>
+            <div className={css.actions}><Menu open={workspaceOpen} onClose={() => setWorkspaceOpen(false)}
+              onSelect={id => { setWorkspaceOpen(false); setPickedFolder(id) }} items={workspaceItems} align="end" compact portal
+              anchor={<button type="button" className={css.workspaceSelect} aria-haspopup="menu" aria-expanded={workspaceOpen}
+                aria-label={t('workspace.aria')} title={selectedWorkspace?.path ?? ''} onClick={() => setWorkspaceOpen(value => !value)}>
+                <IconFolderOpenOutlineRegular size={14} />
+                <span className={css.workspacePrefix}>{t('project.workspace')}</span>
+                <span className={css.workspaceName}>{selectedWorkspace?.title || selectedWorkspace?.path || ''}</span>
+                <IconChevronDownOutlineRegular size={14} />
+              </button>} /></div>
+          </div>
+          {projectOpen ? (mergedProjectChildren.length === 0
+            ? <p className={css.projectEmpty}>{t(needle === '' ? 'project.empty' : 'empty.search')}</p>
+            : mergedProjectChildren.map(node => <TreeNode key={node.kind === 'root-skill' ? node.id : node.path} node={node}
+                depth={1} needle={needle} expanded={expanded} setExpanded={setExpanded}
+                disabled={!layerReady || busy} t={t} onToggle={toggleIds} />)) : null}
+        </section> : null}
         </> : null}
       </div>
       {notice ? <Toast key={notice.seq} text={t(notice.key)} onDone={() => setNotice(current => current?.seq === notice.seq ? undefined : current)} /> : null}
