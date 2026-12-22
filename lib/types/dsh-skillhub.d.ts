@@ -11,14 +11,14 @@ export interface Config {
      * root's `.dsh/skills` and `.agents/skills` directories. Off by default:
      * ADR 0001 scopes SkillHub to installed user homes unless this is enabled.
      */
-    includeWorkspaceSkills: boolean;
+    includeWorkspaceSkills: Volatile<boolean>;
 }
 export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     enabled: z<boolean, boolean, "volatile-defined">;
-    includeWorkspaceSkills: z<boolean, boolean, "defined">;
+    includeWorkspaceSkills: z<boolean, boolean, "volatile-defined">;
 }>>, Schemastery.ObjectT<NoInfer<{
     enabled: z<boolean, boolean, "volatile-defined">;
-    includeWorkspaceSkills: z<boolean, boolean, "defined">;
+    includeWorkspaceSkills: z<boolean, boolean, "volatile-defined">;
 }>>, "plain">;
 export declare function apply(ctx: Context, config: Config): void;
 export declare function attachAgentProvider(owner: Context, hub: SkillHub, payload: unknown): void;

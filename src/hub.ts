@@ -20,7 +20,7 @@ export interface HubPaths {
   readonly dshHome: string
   readonly storeDir: string
   /** Opt in to workspace-local discovery under the current project root. */
-  readonly includeWorkspaceSkills?: boolean
+  readonly includeWorkspaceSkills?: boolean | (() => boolean)
 }
 export type VisibilityTarget =
   | { readonly kind: 'skill'; readonly id: SkillId }
@@ -101,11 +101,14 @@ function targetIds(catalog: Catalog, target: VisibilityTarget): SkillId[] {
 }
 
 export class SkillHub {
-  readonly includeWorkspaceSkills: boolean
+  private readonly workspaceSkillsSource: () => boolean
   constructor(readonly paths: HubPaths) {
-    this.includeWorkspaceSkills = paths.includeWorkspaceSkills === true
+    const source = paths.includeWorkspaceSkills
+    this.workspaceSkillsSource = typeof source === 'function' ? source : () => source === true
     for (const path of [paths.agentHome, paths.dshHome, paths.storeDir]) mkdirSync(path, { recursive: true })
   }
+  /** Current opt-in value; a function source lets the Host refresh it live. */
+  get includeWorkspaceSkills(): boolean { return this.workspaceSkillsSource() === true }
   private globalPath(): string { return join(this.paths.storeDir, 'global.json') }
   private projectPath(folder: string): string { return join(this.paths.storeDir, 'projects', `${folderKey(folder)}.json`) }
   private sessionPath(id: string): string {
@@ -131,13 +134,14 @@ export class SkillHub {
     const global = readDoc(this.globalPath(), 'global')
     const project = layer === 'global' || folder === undefined ? undefined : readDoc(this.projectPath(folder), 'project')
     const session = layer !== 'session' || query.sessionId === undefined ? undefined : readDoc(this.sessionPath(query.sessionId), 'session')
-    const projectRoot = this.includeWorkspaceSkills && folder !== undefined ? findProjectRoot(folder) : undefined
+    const includeWorkspaceSkills = this.includeWorkspaceSkills
+    const projectRoot = includeWorkspaceSkills && folder !== undefined ? findProjectRoot(folder) : undefined
     return {
       ...resolveCatalog({ agentHome: this.paths.agentHome, dshHome: this.paths.dshHome, global,
         ...(projectRoot !== undefined ? { projectRoot } : {}),
         ...(project !== undefined ? { project } : {}), ...(session !== undefined ? { session } : {}) }),
       layer,
-      workspaceSkills: this.includeWorkspaceSkills,
+      workspaceSkills: includeWorkspaceSkills,
       ...(query.resolved ? { resolved: true } : {}),
       ...(session?.legacySnapshot ? { legacySessionSnapshot: true } : {}),
     }

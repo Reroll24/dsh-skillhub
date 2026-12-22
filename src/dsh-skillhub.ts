@@ -22,12 +22,14 @@ export interface Config {
    * root's `.dsh/skills` and `.agents/skills` directories. Off by default:
    * ADR 0001 scopes SkillHub to installed user homes unless this is enabled.
    */
-  includeWorkspaceSkills: boolean
+  includeWorkspaceSkills: Volatile<boolean>
 }
 
 export const Config = z.object({
   enabled: z.boolean().default(true).volatile(),
-  includeWorkspaceSkills: z.boolean().default(false).description('Manage workspace-local skills in the current project (.dsh/skills and .agents/skills)'),
+  includeWorkspaceSkills: z.boolean().default(false)
+    .description('Manage workspace-local skills in the current project (.dsh/skills and .agents/skills)')
+    .volatile(),
 })
 
 function env(name: string): string | undefined {
@@ -94,7 +96,7 @@ export function apply(ctx: Context, config: Config) {
     agentHome: defaultAgentHome(),
     dshHome: defaultDshHome(),
     storeDir: defaultStoreDir(),
-    includeWorkspaceSkills: config.includeWorkspaceSkills === true,
+    includeWorkspaceSkills: () => config.includeWorkspaceSkills.get() === true,
   })
   let control: SkillProviderControl | undefined
   ctx.skills.registerProvider((next) => {
@@ -103,6 +105,16 @@ export function apply(ctx: Context, config: Config) {
   })
   const mcp = installMcpVisibility(ctx, new McpHub({ storeDir: defaultStoreDir() }))
   const invalidate = () => { control?.invalidate() }
+  // includeWorkspaceSkills is a volatile profile field: the Loader commits the
+  // new value into the existing reference without remounting this plugin.
+  // Clear cached provider catalogs so the next read rescans workspace roots.
+  const onVolatileUpdate = ctx.on.bind(ctx) as (
+    event: string,
+    listener: (paths: readonly (readonly string[])[]) => void,
+  ) => () => void
+  ctx.effect(() => onVolatileUpdate('loader/volatile-update', (paths) => {
+    if (paths.some(path => path.length === 1 && path[0] === 'includeWorkspaceSkills')) invalidate()
+  }), 'dsh-skillhub live config invalidation')
   const connection = connectionAuth(ctx)
   const handler = handleSkillHubHttp(hub, invalidate, request => hostRejection(connection, request), mcp)
   ctx.effect(() => ctx.webServer.register({

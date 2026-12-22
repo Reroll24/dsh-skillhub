@@ -121,6 +121,10 @@ test('built plugin loads on Cordis 4.2 with the 0.3.0-rc.1 skill and connection 
   await mkdir(join(root, 'agents', 'skills', 'demo'), { recursive: true })
   await mkdir(join(root, 'dsh', 'skills'), { recursive: true })
   await writeFile(join(root, 'agents', 'skills', 'demo', 'SKILL.md'), '---\nname: demo\ndescription: headless\n---\nbody\n')
+  await mkdir(join(root, 'repo', '.git'), { recursive: true })
+  await mkdir(join(root, 'repo', '.agents', 'skills', 'local'), { recursive: true })
+  await writeFile(join(root, 'repo', '.agents', 'skills', 'local', 'SKILL.md'), '---\nname: local\ndescription: workspace\n---\nbody\n')
+  let workspaceSkills = false
   const ctx = new Context()
   try {
     assert.equal(name, 'dsh-skillhub')
@@ -134,13 +138,26 @@ test('built plugin loads on Cordis 4.2 with the 0.3.0-rc.1 skill and connection 
     })
     await ctx.plugin(ToolCatalog)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin({ name, inject, apply }, { enabled: { get: () => true } })
+    await ctx.plugin({ name, inject, apply }, {
+      enabled: { get: () => true },
+      includeWorkspaceSkills: { get: () => workspaceSkills },
+    })
 
     const route = ctx.webServer.routes.find(item => item.path === '/skillhub')
     assert.equal(route.kind, 'prefix')
     assert.equal(route.auth, 'anonymous')
     const listed = await ctx.skills.list()
     assert.equal(listed.some(skill => skill.name === 'demo' && skill.provider === 'skillhub'), true)
+    const workspace = join(root, 'repo')
+    const before = await ctx.skills.list({ cwd: workspace })
+    assert.equal(before.some(skill => skill.name === 'local'), false)
+
+    // A volatile profile edit updates the existing reference without
+    // remounting the plugin; the change must invalidate cached catalogs.
+    workspaceSkills = true
+    ctx.emit('loader/volatile-update', [['includeWorkspaceSkills']])
+    const after = await ctx.skills.list({ cwd: workspace })
+    assert.equal(after.some(skill => skill.name === 'local' && skill.provider === 'skillhub'), true)
 
     const denied = response()
     await route.handler(request('/skillhub/catalog'), denied)

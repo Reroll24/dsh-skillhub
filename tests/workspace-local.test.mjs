@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { findProjectRoot, skillId } from '../lib/types/catalog.js'
+import { Config } from '../lib/types/dsh-skillhub.js'
 import { SkillHub } from '../lib/types/hub.js'
 import { createSkillHubProvider } from '../lib/types/provider.js'
 import { handleSkillHubHttp } from '../lib/types/http.js'
@@ -84,6 +85,53 @@ test('workspace discovery is opt-in and follows the nearest git project root fro
   const plain = join(root, 'plain')
   await mkdir(plain, { recursive: true })
   assert.equal(resolve(findProjectRoot(plain)).toLowerCase(), resolve(plain).toLowerCase())
+})
+
+test('includeWorkspaceSkills is a live volatile config field', () => {
+  const field = Config.dict.includeWorkspaceSkills
+  assert.equal(field.meta.volatile, true)
+  const projected = Config.toJSON()
+  const root = projected.refs[String(projected.uid)]
+  const fieldId = root.dict.includeWorkspaceSkills
+  const serialized = projected.refs[String(fieldId)]
+  assert.equal(serialized.meta.volatile, true)
+  assert.equal(serialized.meta.default, false)
+})
+
+test('workspace discovery reads a live includeWorkspaceSkills source on every catalog call', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skillhub-workspace-live-'))
+  const agent = join(root, 'agent')
+  const dsh = join(root, 'dsh')
+  const repo = join(root, 'repo')
+  await mkdir(join(repo, '.git'), { recursive: true })
+  await skillFile(join(agent, 'global-agent'), 'global-agent')
+  await mkdir(dsh, { recursive: true })
+  await skillFile(join(repo, '.dsh', 'skills', 'local-skill'), 'local-skill')
+
+  let live = false
+  const hub = new SkillHub({
+    agentHome: agent,
+    dshHome: dsh,
+    storeDir: join(root, 'store'),
+    includeWorkspaceSkills: () => live,
+  })
+  const read = () => hub.catalog({ layer: 'project', folder: repo, resolved: true })
+
+  let catalog = read()
+  assert.equal(hub.includeWorkspaceSkills, false)
+  assert.equal(catalog.workspaceSkills, false)
+  assert.deepEqual(catalog.inventory.map(skill => skill.name), ['global-agent'])
+
+  live = true
+  catalog = read()
+  assert.equal(hub.includeWorkspaceSkills, true)
+  assert.equal(catalog.workspaceSkills, true)
+  assert.deepEqual(catalog.inventory.map(skill => skill.name).sort(), ['global-agent', 'local-skill'])
+
+  live = false
+  catalog = read()
+  assert.equal(catalog.workspaceSkills, false)
+  assert.deepEqual(catalog.inventory.map(skill => skill.name), ['global-agent'])
 })
 
 test('same-name project and user copies toggle independently with fallback by source priority', async () => {

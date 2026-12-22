@@ -11,7 +11,7 @@ export interface HubPaths {
     readonly dshHome: string;
     readonly storeDir: string;
     /** Opt in to workspace-local discovery under the current project root. */
-    readonly includeWorkspaceSkills?: boolean;
+    readonly includeWorkspaceSkills?: boolean | (() => boolean);
 }
 export type VisibilityTarget = {
     readonly kind: 'skill';
@@ -35,8 +35,10 @@ export type ToggleTarget = VisibilityTarget & {
 };
 export declare class SkillHub {
     readonly paths: HubPaths;
-    readonly includeWorkspaceSkills: boolean;
+    private readonly workspaceSkillsSource;
     constructor(paths: HubPaths);
+    /** Current opt-in value; a function source lets the Host refresh it live. */
+    get includeWorkspaceSkills(): boolean;
     private globalPath;
     private projectPath;
     private sessionPath;
