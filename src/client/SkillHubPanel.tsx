@@ -2,13 +2,13 @@ import { McpPanel, type McpBulkActions } from './McpPanel.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCordisPluginOutlineRegular,
-  IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconSearchOutlineRegular, IconSkillOutlineRegular,
+  IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconSkillOutlineRegular,
   IconWarningOutlineRegular, Input, Menu, Pill,
   Tag, Toast, Tooltip, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import type { CatalogNode, CatalogPayload, Gate, GroupChild, GroupGate, HomeKind, LayerName, SkillRef } from './catalog-api.ts'
-import { fetchCatalog, postCatalog } from './catalog-api.ts'
+import { fetchCatalog, postCatalog, postConfig } from './catalog-api.ts'
 import type { SkillHubKey } from './locales.ts'
 import css from './SkillHubPanel.module.css'
 import { refreshSkillAutocomplete } from './slash-refresh.ts'
@@ -199,9 +199,11 @@ export function SkillHubPanel(props: {
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [savingWorkspace, setSavingWorkspace] = useState(false)
+  const [workspaceError, setWorkspaceError] = useState<string>()
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [notice, setNotice] = useState<{ key: SkillHubKey; seq: number }>()
-  const [tab, setTab] = useState<'skills' | 'mcp'>('skills')
+  const [tab, setTab] = useState<'skills' | 'mcp' | 'settings'>('skills')
   const [mcpServerCount, setMcpServerCount] = useState<number>()
   const [mcpBulk, setMcpBulk] = useState<McpBulkActions>()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -300,6 +302,19 @@ export function SkillHubPanel(props: {
       setNotice({ key: refreshed ? 'refresh.done' : 'refresh.failed', seq: noticeSeq.current })
     }
   }
+  const saveWorkspaceSetting = async (on: boolean) => {
+    if (savingWorkspace) return
+    setSavingWorkspace(true)
+    setWorkspaceError(undefined)
+    try {
+      await postConfig({ includeWorkspaceSkills: on })
+      await load()
+    } catch (caught) {
+      setWorkspaceError(String(caught))
+    } finally {
+      setSavingWorkspace(false)
+    }
+  }
   const onMoreSelect = (id: string) => {
     setMoreOpen(false)
     if (id === 'refreshSlash') { void refreshSlash(); return }
@@ -318,6 +333,10 @@ export function SkillHubPanel(props: {
           <IconCordisPluginOutlineRegular size={13} /><span>{t('tab.mcp')}</span>
           {mcpServerCount !== undefined && mcpServerCount > 0 ? <span className={css.pillCount}>{mcpServerCount}</span> : null}
         </Pill>
+        {settingsMode ? <Pill role="tab" aria-selected={tab === 'settings'} active={tab === 'settings'}
+          onClick={() => setTab('settings')}>
+          <IconSettingsOutlineRegular size={13} /><span>{t('tab.settings')}</span>
+        </Pill> : null}
       </div>
       <div className={css.toolbarEnd}>
         {props.layers.length > 1 ? <div className={css.segment} role="radiogroup" aria-label={t('layer.aria')}>
@@ -326,12 +345,26 @@ export function SkillHubPanel(props: {
             disabled={busy || (name === 'session' && !canWriteSession) || (name === 'project' && !canWriteProject)}
             onClick={() => setLayer(name)}>{layerLabel(t, name)}</button>)}
         </div> : null}
-        <Menu open={moreOpen} onClose={() => setMoreOpen(false)} onSelect={onMoreSelect} items={moreItems} align="end" compact portal
+        {tab !== 'settings' ? <Menu open={moreOpen} onClose={() => setMoreOpen(false)} onSelect={onMoreSelect} items={moreItems} align="end" compact portal
           anchor={<Button variant="ghost" size="sm" icon={<IconEllipsisOutlineRegular size={16} />} aria-label={t('more')} title={t('more')}
-            onClick={() => setMoreOpen(value => !value)} />} />
+            onClick={() => setMoreOpen(value => !value)} />} /> : null}
       </div>
     </div>
-    {tab === 'mcp' ? <McpPanel surface={props.surface} layer={layer} sessionId={sessionId} folder={folder}
+    {workspaceError !== undefined ? <p className={css.error} role="alert">
+      {t('error.save', { error: workspaceError })}
+    </p> : null}
+    {tab === 'settings' ? <div className={css.settingsPage} data-ud-check="skillhub-workspace-setting">
+      <div className={css.settingItem}>
+        <div className={css.settingHeader}>
+          <span className={css.settingTitle}>{t('workspace.settings.title')}</span>
+          <GateSwitch gate={catalog?.workspaceSkills === true ? 'on' : 'off'}
+            label={t('switch.workspace', { state: gateWord(t, catalog?.workspaceSkills === true ? 'on' : 'off') })}
+            disabled={catalog === undefined || savingWorkspace || busy}
+            onChange={on => { void saveWorkspaceSetting(on) }} />
+        </div>
+        <p className={css.settingDesc}>{t('workspace.settings.desc')}</p>
+      </div>
+    </div> : tab === 'mcp' ? <McpPanel surface={props.surface} layer={layer} sessionId={sessionId} folder={folder}
       canWriteSession={canWriteSession} canWriteProject={canWriteProject} layerReady={layerReady}
       onServerCountChange={setMcpServerCount} onBulkActions={setMcpBulk} t={t} /> : <>
       <label className={css.search}><Input className={css.field ?? ''} icon={<IconSearchOutlineRegular size={16} />}
@@ -382,6 +415,7 @@ export function SkillHubPanel(props: {
             {homeOpen ? tree : null}
           </section>
         })}
+        </> : null}
         {showProjectGroupContent ? <section className={css.projectGroup} data-project-skills="" aria-label={t('project.group')}>
           <div className={css.row} style={{ '--depth': '0' } as CSSProperties}>
             <button type="button" className={css.chevron} aria-expanded={projectOpen}
@@ -411,7 +445,6 @@ export function SkillHubPanel(props: {
                 depth={1} needle={needle} expanded={expanded} setExpanded={setExpanded}
                 disabled={!layerReady || busy} t={t} onToggle={toggleIds} />)) : null}
         </section> : null}
-        </> : null}
       </div>
       {notice ? <Toast key={notice.seq} text={t(notice.key)} onDone={() => setNotice(current => current?.seq === notice.seq ? undefined : current)} /> : null}
     </>}

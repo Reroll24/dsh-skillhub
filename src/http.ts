@@ -119,6 +119,7 @@ export function handleSkillHubHttp(
   invalidate: () => void,
   requestRejection?: (req: IncomingMessage) => 401 | 403 | 503 | undefined,
   mcp?: ReturnType<typeof installMcpVisibility>,
+  updateConfig?: (patch: { includeWorkspaceSkills?: boolean }) => Promise<void>,
 ) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
@@ -158,6 +159,21 @@ export function handleSkillHubHttp(
         for (const key of ['folder', 'sessionId']) if (body[key] !== undefined && typeof body[key] !== 'string') throw new Error(`invalid ${key}`)
         const q: import('./mcp.ts').McpCatalogQuery = { layer, ...(typeof body['folder'] === 'string' ? { folder: body['folder'] } : {}), ...(typeof body['sessionId'] === 'string' ? { sessionId: body['sessionId'] } : {}) }
         send(res, 200, mcp.mutate(q, body['server'], path === '/mcp/toggle' ? body['on'] as boolean : undefined))
+        return
+      }
+      if (path === '/config') {
+        if (updateConfig === undefined) {
+          send(res, 503, { error: 'Configuration unavailable' })
+          return
+        }
+        const includeWorkspaceSkills = body['includeWorkspaceSkills']
+        if (typeof includeWorkspaceSkills !== 'boolean') {
+          send(res, 400, { error: 'includeWorkspaceSkills must be boolean' })
+          return
+        }
+        await updateConfig({ includeWorkspaceSkills })
+        invalidate()
+        send(res, 200, { includeWorkspaceSkills: hub.includeWorkspaceSkills })
         return
       }
       if (path === '/toggle') {

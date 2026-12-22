@@ -51,6 +51,12 @@ function defaultStoreDir(): string {
 
 type HostRequest = Parameters<ReturnType<typeof handleSkillHubHttp>>[0]
 type HostRejection = 401 | 403 | 503
+type ConfigEditorLike = {
+  edit(
+    entry: unknown,
+    change: (current: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<void>
+}
 
 interface ConnectionAuth {
   admit?: (request: HostRequest) => { readonly rejection?: HostRejection; readonly peer?: unknown }
@@ -115,8 +121,14 @@ export function apply(ctx: Context, config: Config) {
   ctx.effect(() => onVolatileUpdate('loader/volatile-update', (paths) => {
     if (paths.some(path => path.length === 1 && path[0] === 'includeWorkspaceSkills')) invalidate()
   }), 'dsh-skillhub live config invalidation')
+  const updateConfig = async (patch: { includeWorkspaceSkills?: boolean }) => {
+    const entry = (ctx.fiber as unknown as { entry?: unknown }).entry
+    const editor = (ctx.get as unknown as (name: string) => unknown)('configEditor') as ConfigEditorLike | undefined
+    if (entry === undefined || editor === undefined) throw new Error('Configuration cannot be saved in this profile')
+    await editor.edit(entry, current => ({ ...current, ...patch }))
+  }
   const connection = connectionAuth(ctx)
-  const handler = handleSkillHubHttp(hub, invalidate, request => hostRejection(connection, request), mcp)
+  const handler = handleSkillHubHttp(hub, invalidate, request => hostRejection(connection, request), mcp, updateConfig)
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/skillhub',

@@ -159,3 +159,12 @@ export async function postCatalog(path: string, body: Record<string, unknown>): 
   }
   throw new Error('SkillHub returned an unexpected response')
 }
+
+export async function postConfig(patch: { includeWorkspaceSkills: boolean }): Promise<void> {
+  const response = await fetch(`${BASE}/config`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  await readJson(response)
+}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -297,4 +298,64 @@ test('HTTP catalog exposes workspace metadata and accepts project-home toggles',
   }), toggled)
   assert.equal(toggled.result.status, 200)
   assert.deepEqual(JSON.parse(toggled.result.body).offered, [])
+})
+
+test('HTTP config endpoint saves includeWorkspaceSkills through the Host writer', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skillhub-workspace-config-'))
+  const agent = join(root, 'agent')
+  const dsh = join(root, 'dsh')
+  const repo = join(root, 'repo')
+  await mkdir(agent, { recursive: true })
+  await mkdir(dsh, { recursive: true })
+  await mkdir(join(repo, '.git'), { recursive: true })
+  await skillFile(join(repo, '.dsh', 'skills', 'local-only'), 'local-only')
+  let live = false
+  const writes = []
+  const hub = new SkillHub({
+    agentHome: agent,
+    dshHome: dsh,
+    storeDir: join(root, 'store'),
+    includeWorkspaceSkills: () => live,
+  })
+  const handle = handleSkillHubHttp(hub, () => {}, () => undefined, undefined, async patch => {
+    writes.push(patch)
+    live = patch.includeWorkspaceSkills === true
+  })
+  const catalogUrl = `/skillhub/catalog?folder=${encodeURIComponent(repo)}&layer=project`
+  const before = response()
+  await handle(request(catalogUrl, undefined, 'GET'), before)
+  assert.equal(JSON.parse(before.result.body).workspaceSkills, false)
+
+  const updated = response()
+  await handle(request('/skillhub/config', { includeWorkspaceSkills: true }), updated)
+  assert.equal(updated.result.status, 200)
+  assert.deepEqual(JSON.parse(updated.result.body), { includeWorkspaceSkills: true })
+  assert.deepEqual(writes, [{ includeWorkspaceSkills: true }])
+  const after = response()
+  await handle(request(catalogUrl, undefined, 'GET'), after)
+  assert.equal(JSON.parse(after.result.body).workspaceSkills, true)
+  assert.ok(JSON.parse(after.result.body).tree.some(home => home.home === 'project-dsh'))
+
+  const invalid = response()
+  await handle(request('/skillhub/config', { includeWorkspaceSkills: 'yes' }), invalid)
+  assert.equal(invalid.result.status, 400)
+  assert.equal(writes.length, 1)
+
+  const unavailable = response()
+  const noWriter = handleSkillHubHttp(hub, () => {}, () => undefined)
+  await noWriter(request('/skillhub/config', { includeWorkspaceSkills: false }), unavailable)
+  assert.equal(unavailable.result.status, 503)
+})
+
+test('settings panel exposes the workspace-local skills switch wired to the config API', () => {
+  const panel = readFileSync(new URL('../src/client/SkillHubPanel.tsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/client/catalog-api.ts', import.meta.url), 'utf8')
+  const locales = readFileSync(new URL('../src/client/locales.ts', import.meta.url), 'utf8')
+  assert.match(panel, /data-ud-check="skillhub-workspace-setting"/)
+  assert.match(panel, /postConfig\(\{ includeWorkspaceSkills: on \}\)/)
+  assert.match(panel, /IconSettingsOutlineRegular/)
+  assert.match(panel, /setTab\('settings'\)/)
+  assert.match(api, /export async function postConfig/)
+  assert.match(locales, /'workspace\.settings\.title'/)
+  assert.match(locales, /'error\.save'/)
 })
