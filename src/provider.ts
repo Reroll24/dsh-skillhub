@@ -3,12 +3,35 @@ import { dirname, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { scopeOf } from '@deepseek-ai/dsh-scope'
 import type { SkillCandidate, SkillDefinition, SkillLookupOptions, SkillProvider, SkillViewOptions } from '@deepseek-ai/dsh-skill'
-import type { Catalog, ManagedSkill } from './catalog.ts'
+import type { Catalog, HomeKind, ManagedSkill } from './catalog.ts'
 import type { SkillHub } from './hub.ts'
 
 const PROVIDER = 'skillhub'
-const USER_DSH_RANK = 350
-const USER_AGENTS_RANK = 351
+/**
+ * Ranks must stay below the official filesystem provider's ranks for the same
+ * roots (project 100/200, user 400/500), so SkillHub's invocation policy is the
+ * candidate that wins for a managed name. Project ranks also stay below custom
+ * (300), and user ranks stay just below official user ranks, preserving
+ * project > custom > user-dsh > user-agents precedence.
+ */
+const SOURCE: Record<HomeKind, string> = {
+  'project-dsh': 'project-dsh',
+  'project-agents': 'project-agents',
+  dsh: 'user-dsh',
+  agent: 'user-agents',
+}
+const RANK: Record<HomeKind, number> = {
+  'project-dsh': 50,
+  'project-agents': 150,
+  dsh: 350,
+  agent: 351,
+}
+const PRIORITY: Record<HomeKind, number> = {
+  'project-dsh': 0,
+  'project-agents': 1,
+  dsh: 2,
+  agent: 3,
+}
 
 /**
  * Read a session id out of a value that may be an id, a plain `{ session }`
@@ -66,15 +89,13 @@ export function sessionIdFromScope(scope: unknown): string | undefined {
   return sessionIdOfKey(scope)
 }
 
-function toCandidate(skill: ManagedSkill): SkillCandidate {
-  const source = skill.home === 'dsh' ? 'user-dsh' : 'user-agents'
-  const rank = skill.home === 'dsh' ? USER_DSH_RANK : USER_AGENTS_RANK
+function toCandidate(skill: ManagedSkill, rank: number = RANK[skill.home]): SkillCandidate {
   return {
     name: skill.name,
     description: skill.description,
     ...skill.whenToUse !== undefined ? { whenToUse: skill.whenToUse } : {},
     invocation: skill.invocation,
-    source,
+    source: SOURCE[skill.home],
     provider: PROVIDER,
     rank,
     locator: { path: skill.path, directory: skill.directory },
@@ -92,14 +113,39 @@ export function providerSkillsFromCatalog(catalog: Catalog): ManagedSkill[] {
   }
   const selected: ManagedSkill[] = []
   for (const group of byName.values()) {
+    // Every managed copy participates in the same fallback rule as the two
+    // user homes: an enabled copy wins the name by source priority, and only
+    // when every copy is off do we emit one disabled candidate to block the
+    // official filesystem provider from refilling the name.
     const on = group.filter(skill => skill.gate === 'on')
     const pool = on.length > 0 ? on : group
-    pool.sort((left, right) => Number(left.home !== 'dsh') - Number(right.home !== 'dsh'))
+    pool.sort((left, right) => PRIORITY[left.home] - PRIORITY[right.home])
     const pick = pool[0]
     if (pick === undefined) continue
     selected.push(pick)
   }
   return selected
+}
+
+/**
+ * The official filesystem provider always exposes project copies at ranks
+ * 100/200, independently of SkillHub's gates. When a name has any project
+ * copy, the copy SkillHub selected (the highest-priority enabled one, or a
+ * disabled shadow when all are off) must therefore carry the best project
+ * rank for that name. Otherwise an enabled user-level fallback, or a lower
+ * project root, would lose the registry's rank race and the official project
+ * candidate would reappear. The candidate keeps its own source/path/policy.
+ */
+function effectiveRank(catalog: Catalog, selected: ManagedSkill): number {
+  const projectRanks = catalog.inventory
+    .filter(skill => skill.name === selected.name && (skill.home === 'project-dsh' || skill.home === 'project-agents'))
+    .map(skill => RANK[skill.home])
+  const base = RANK[selected.home]
+  return projectRanks.length > 0 ? Math.min(base, ...projectRanks) : base
+}
+
+export function providerCandidatesFromCatalog(catalog: Catalog): SkillCandidate[] {
+  return providerSkillsFromCatalog(catalog).map(skill => toCandidate(skill, effectiveRank(catalog, skill)))
 }
 
 /**
@@ -124,7 +170,7 @@ export function createSkillHubProvider(hub: SkillHub, boundSessionId?: string): 
         const query: { sessionId?: string; folder?: string } = {}
         if (sessionId !== undefined) query.sessionId = sessionId
         if (options.cwd !== undefined) query.folder = resolve(options.cwd)
-        return providerSkillsFromCatalog(hub.catalog(query)).map(toCandidate)
+        return providerCandidatesFromCatalog(hub.catalog(query))
       } catch (error) {
         console.error('[dsh-skillhub] list failed', error)
         return []

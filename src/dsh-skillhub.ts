@@ -17,10 +17,17 @@ export const inject = ['skills', 'webServer', 'connection', 'tools', 'agents']
 export interface Config {
   /** Profile field. A settings edit is stored immediately and read on the next Host load. */
   enabled: Volatile<boolean>
+  /**
+   * Opt in to discovering workspace-local skills under the current project
+   * root's `.dsh/skills` and `.agents/skills` directories. Off by default:
+   * ADR 0001 scopes SkillHub to installed user homes unless this is enabled.
+   */
+  includeWorkspaceSkills: boolean
 }
 
 export const Config = z.object({
   enabled: z.boolean().default(true).volatile(),
+  includeWorkspaceSkills: z.boolean().default(false).description('Manage workspace-local skills in the current project (.dsh/skills and .agents/skills)'),
 })
 
 function env(name: string): string | undefined {
@@ -87,6 +94,7 @@ export function apply(ctx: Context, config: Config) {
     agentHome: defaultAgentHome(),
     dshHome: defaultDshHome(),
     storeDir: defaultStoreDir(),
+    includeWorkspaceSkills: config.includeWorkspaceSkills === true,
   })
   let control: SkillProviderControl | undefined
   ctx.skills.registerProvider((next) => {

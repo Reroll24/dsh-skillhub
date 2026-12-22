@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### 新增
+
+- 新增默认关闭的 `includeWorkspaceSkills` 配置：开启后按 DSH 官方 `@deepseek-ai/dsh-skill-filesystem` 规则发现当前工作区项目根的 `<项目根>/.dsh/skills`（`project-dsh`）与 `<项目根>/.agents/skills`（`project-agents`）本地 skill；项目根取最近的 `.git` 祖先，无 `.git` 时回退当前目录。
+- 设置页 `skill&mcp` 的技能列表顶部增加独立的「项目技能」卡片，卡片标题栏内的「工作区」下拉框用于切换已登记工作区，且只影响该卡片中的项目级 skill；下方 Agent 目录 / DSH 目录的个人技能不受影响。项目级 skill 名称后显示「项目技能」标签，个人技能不加标签。
+- 输入框「技能」面板自动显示当前会话工作区的项目级 skill，区分「工作区 · .dsh/skills」与「工作区 · .agents/skills」来源，并给项目技能行加上「项目技能」标签。
+- 项目级开关保存在 `$DSH_HOME/skillhub/`，skill ID 带项目作用域哈希，多个工作区互不影响，且不写入或删除工作区文件。
+- provider 按官方优先级接入工作区副本：`project-dsh`（rank 50）> `project-agents`（150）> 自定义根（300）> `user-dsh`（350）> `user-agents`（351）。同名副本各自保留独立开关：都开启时项目级胜出；关闭项目级但用户级仍开启时，自动改用用户级同名副本；全部关闭时以不可调用候选遮蔽官方 provider，不再提供该名字。若某个名字存在项目级副本，选中候选（包括回退的用户级副本、较低优先级的项目级副本）会带上该名字最高项目级优先级 rank，确保官方 filesystem provider 不会重新露出被关闭的项目级版本。
+
+### 兼容
+
+- `includeWorkspaceSkills` 默认 `false`：不配置时仍只扫描 `~/.agents/skills` 与 `$DSH_HOME/skills`，保持 ADR 0001 契约与 1.0.11 的默认行为。
+- HTTP `/skillhub/catalog` 新增 `workspaceSkills` 布尔字段与可选 `workspaceRoot` 字段，供客户端决定是否展示工作区选择条。
+
 ## 1.0.11
 
 ### 兼容

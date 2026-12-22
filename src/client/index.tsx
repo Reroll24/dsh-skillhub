@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { IconSkillOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useAnchoredPosition } from './use-anchored-position.ts'
@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-general/client'
-import { SkillHubPanel } from './SkillHubPanel.tsx'
+import { SkillHubPanel, type WorkspaceOption } from './SkillHubPanel.tsx'
 import { en, zh, type SkillHubKey } from './locales.ts'
 import css from './SkillHubPanel.module.css'
 import { connectSlashRefresh, type SkillClientLoader } from './slash-refresh.ts'
@@ -29,6 +29,8 @@ const NS = 'skillhub'
 const PANEL_GAP = 8
 const PANEL_MARGIN = 12
 const UNPLACED: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
+type WorkspaceItem = { readonly workspaceId: string; readonly path: string; readonly title: string }
+type UseWorkspaces = (selector: (snapshot: { readonly items: readonly WorkspaceItem[] }) => readonly WorkspaceItem[]) => readonly WorkspaceItem[]
 
 export function apply(ctx: ClientContext) {
   ctx.effect(() => connectSlashRefresh(ctx.get('loader') as SkillClientLoader,
@@ -54,12 +56,40 @@ export function apply(ctx: ClientContext) {
 }
 
 function SkillHubSettings(props: PropsRuntime<'settings.section'> & PropsLocale<'skillhub'>) {
+  // `settings.section` is a root-scoped slot and receives the global standard
+  // workspace hook at runtime on current Hosts. Keep the local shape so this
+  // plugin does not need to add the workspace UI package to its dependency
+  // graph, and tolerate older 0.2.2 Hosts that do not expose the hook.
+  const useWorkspaces = (props as unknown as { useWorkspaces?: UseWorkspaces }).useWorkspaces
+  if (typeof useWorkspaces !== 'function') {
+    return (
+      <SkillHubPanel
+        defaultLayer="global"
+        layers={['global']}
+        surface="page"
+        t={props.t}
+      />
+    )
+  }
+  return <SkillHubSettingsWithWorkspaces {...props} useWorkspaces={useWorkspaces} />
+}
+
+function SkillHubSettingsWithWorkspaces(
+  props: PropsRuntime<'settings.section'> & PropsLocale<'skillhub'> & { useWorkspaces: UseWorkspaces },
+) {
+  const { useWorkspaces, t } = props
+  const items = (useWorkspaces as UseWorkspaces)((snapshot: { readonly items: readonly WorkspaceItem[] }) => snapshot.items)
+  const workspaces: readonly WorkspaceOption[] = useMemo(
+    () => items.map((item: WorkspaceItem) => ({ id: item.workspaceId, path: item.path, title: item.title })),
+    [items],
+  )
   return (
     <SkillHubPanel
       defaultLayer="global"
       layers={['global']}
       surface="page"
-      t={props.t}
+      t={t}
+      workspaces={workspaces}
     />
   )
 }

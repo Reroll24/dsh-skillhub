@@ -1,6 +1,6 @@
 import type { installMcpVisibility } from './mcp-runtime.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Catalog, HomeKind, SkillId } from './catalog.ts'
+import type { Catalog, HomeKind, SkillId, UserHomeKind } from './catalog.ts'
 import type { LayerName, SkillHub, ToggleTarget, VisibilityTarget } from './hub.ts'
 
 const PREFIX = '/skillhub'
@@ -18,6 +18,8 @@ function clientCatalog(catalog: Catalog) {
     layer: catalog.layer,
     resolved: catalog.resolved === true,
     legacySessionSnapshot: catalog.legacySessionSnapshot === true,
+    workspaceSkills: catalog.workspaceSkills === true,
+    ...(catalog.workspaceRoot !== undefined ? { workspaceRoot: catalog.workspaceRoot } : {}),
   }
 }
 
@@ -87,8 +89,9 @@ function visibilityTarget(body: Record<string, unknown>): VisibilityTarget {
   if (kind === 'ids' && isSkillIdList(body['ids'])) {
     return { kind: 'ids', ids: body['ids'] }
   }
-  if (kind === 'home' && (body['home'] === 'agent' || body['home'] === 'dsh')) {
-    return { kind: 'home', home: body['home'] }
+  if (kind === 'home' && (body['home'] === 'agent' || body['home'] === 'dsh'
+    || body['home'] === 'project-dsh' || body['home'] === 'project-agents')) {
+    return { kind: 'home', home: body['home'] as HomeKind }
   }
   if (
     kind === 'group'
@@ -211,7 +214,7 @@ export function handleSkillHubHttp(
           send(res, 400, { error: 'sourceDir and home required' })
           return
         }
-        const catalog = hub.install(body['sourceDir'], body['home'] as HomeKind)
+        const catalog = hub.install(body['sourceDir'], body['home'] as UserHomeKind)
         invalidate()
         send(res, 200, clientCatalog(catalog))
         return

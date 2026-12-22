@@ -3,8 +3,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSyn
 import { basename, dirname, join, resolve } from 'node:path'
 import { nextPropagationRevision, readPropagationMetadata } from './propagation.ts'
 import {
-  collectSkillGates, descendantSkillIds, findGroupByRel, resolveCatalog,
-  type Catalog, type HomeKind, type LayerGate, type PackNode, type SkillId,
+  collectSkillGates, descendantSkillIds, findGroupByRel, findProjectRoot, resolveCatalog,
+  type Catalog, type HomeKind, type LayerGate, type PackNode, type SkillId, type UserHomeKind,
   type VisibilityDocument, type VisibilityLayer,
 } from './catalog.ts'
 
@@ -19,6 +19,8 @@ export interface HubPaths {
   readonly agentHome: string
   readonly dshHome: string
   readonly storeDir: string
+  /** Opt in to workspace-local discovery under the current project root. */
+  readonly includeWorkspaceSkills?: boolean
 }
 export type VisibilityTarget =
   | { readonly kind: 'skill'; readonly id: SkillId }
@@ -99,7 +101,9 @@ function targetIds(catalog: Catalog, target: VisibilityTarget): SkillId[] {
 }
 
 export class SkillHub {
+  readonly includeWorkspaceSkills: boolean
   constructor(readonly paths: HubPaths) {
+    this.includeWorkspaceSkills = paths.includeWorkspaceSkills === true
     for (const path of [paths.agentHome, paths.dshHome, paths.storeDir]) mkdirSync(path, { recursive: true })
   }
   private globalPath(): string { return join(this.paths.storeDir, 'global.json') }
@@ -127,10 +131,13 @@ export class SkillHub {
     const global = readDoc(this.globalPath(), 'global')
     const project = layer === 'global' || folder === undefined ? undefined : readDoc(this.projectPath(folder), 'project')
     const session = layer !== 'session' || query.sessionId === undefined ? undefined : readDoc(this.sessionPath(query.sessionId), 'session')
+    const projectRoot = this.includeWorkspaceSkills && folder !== undefined ? findProjectRoot(folder) : undefined
     return {
       ...resolveCatalog({ agentHome: this.paths.agentHome, dshHome: this.paths.dshHome, global,
+        ...(projectRoot !== undefined ? { projectRoot } : {}),
         ...(project !== undefined ? { project } : {}), ...(session !== undefined ? { session } : {}) }),
       layer,
+      workspaceSkills: this.includeWorkspaceSkills,
       ...(query.resolved ? { resolved: true } : {}),
       ...(session?.legacySnapshot ? { legacySessionSnapshot: true } : {}),
     }
@@ -195,7 +202,7 @@ export class SkillHub {
     return this.inherit({ layer: 'session', sessionId, ...(folder !== undefined ? { folder } : {}), target: { kind: 'all' } })
   }
   resetProject(folder: string): Catalog { return this.inherit({ layer: 'project', folder, target: { kind: 'all' } }) }
-  install(sourceDir: string, home: HomeKind): Catalog {
+  install(sourceDir: string, home: UserHomeKind): Catalog {
     let real: string
     try { real = realpathSync(sourceDir) } catch { throw new Error(`Pack source directory does not exist: ${sourceDir}`) }
     if (!lstatSync(real).isDirectory()) throw new Error(`Pack source is not a directory: ${sourceDir}`)

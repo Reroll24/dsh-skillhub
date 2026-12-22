@@ -1,8 +1,9 @@
 import { McpPanel, type McpBulkActions } from './McpPanel.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
-  Button, IconChevronRightOutlineRegular, IconCordisPluginOutlineRegular, IconEllipsisOutlineRegular,
-  IconSearchOutlineRegular, IconSkillOutlineRegular, IconWarningOutlineRegular, Input, Menu, Pill,
+  Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCordisPluginOutlineRegular,
+  IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconSearchOutlineRegular, IconSkillOutlineRegular,
+  IconWarningOutlineRegular, Input, Menu, Pill,
   Tag, Toast, Tooltip, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
@@ -15,6 +16,7 @@ import { refreshSkillAutocomplete } from './slash-refresh.ts'
 export type SkillHubSurface = 'page' | 'popover'
 type Copy = Translate<SkillHubKey>
 type Node = CatalogNode | GroupChild
+export type WorkspaceOption = { readonly id: string; readonly path: string; readonly title: string }
 export function layerLabel(t: Copy, layer: LayerName): string {
   return t(layer === 'session' ? 'layer.session' : layer === 'project' ? 'layer.project' : 'layer.global')
 }
@@ -66,7 +68,9 @@ function brokenCopy(t: Copy, reason: { kind: string; target?: string }): string 
   if (reason.kind === 'symlink-cycle') return t('broken.cycle')
   return reason.kind
 }
-function homeLabel(t: Copy, home: HomeKind): string { return t(home === 'agent' ? 'home.agent' : 'home.dsh') }
+function homeLabel(t: Copy, home: HomeKind): string {
+  return t(home === 'agent' ? 'home.agent' : home === 'dsh' ? 'home.dsh' : home === 'project-dsh' ? 'home.project-dsh' : 'home.project-agents')
+}
 function collectSkills(nodes: readonly Node[]): SkillRef[] {
   return nodes.flatMap(node => {
     if (node.kind === 'broken') return []
@@ -162,6 +166,7 @@ function SkillLeaf(props: { depth: number; skill: SkillRef; label: string; disab
     <span className={css.chevronGhost} />
     <div className={css.cell}><div className={css.name}>
       {skill.description ? <Tooltip label={skill.description} side="top" maxWidth={320}>{name}</Tooltip> : name}
+      {skill.home === 'project-dsh' || skill.home === 'project-agents' ? <Tag tone="neutral">{t('tag.project')}</Tag> : null}
       {skill.collision ? <Tag tone="warning">{t('badge.collision')}</Tag> : null}
     </div></div>
     <div className={css.actions}>
@@ -177,9 +182,17 @@ function SkillLeaf(props: { depth: number; skill: SkillRef; label: string; disab
 
 export function SkillHubPanel(props: {
   sessionId?: string; folder?: string; defaultLayer: LayerName; layers: readonly LayerName[]; surface: SkillHubSurface; t: Copy
+  workspaces?: readonly WorkspaceOption[]
 }) {
   const { sessionId, t } = props
-  const folder = props.folder ?? ''
+  // Settings can pick any registered workspace; the composer chip is already
+  // bound to its session's cwd and never receives the picker list.
+  const [pickedFolder, setPickedFolder] = useState(() => props.workspaces?.[0]?.path ?? '')
+  useEffect(() => {
+    if (props.workspaces === undefined || props.workspaces.length === 0) return
+    if (!props.workspaces.some(workspace => workspace.path === pickedFolder)) setPickedFolder(props.workspaces[0].path)
+  }, [props.workspaces, pickedFolder])
+  const folder = props.workspaces === undefined ? (props.folder ?? '') : pickedFolder
   const [layer, setLayer] = useState<LayerName>(props.defaultLayer)
   const [catalog, setCatalog] = useState<CatalogPayload>()
   const [error, setError] = useState<string>()
@@ -192,6 +205,7 @@ export function SkillHubPanel(props: {
   const [mcpServerCount, setMcpServerCount] = useState<number>()
   const [mcpBulk, setMcpBulk] = useState<McpBulkActions>()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const pending = useRef(false)
   const generation = useRef(0)
   const inFlight = useRef(0)
@@ -249,6 +263,22 @@ export function SkillHubPanel(props: {
   const needle = query.trim().toLowerCase()
   const counts = useMemo(() => catalog ? countSkills(catalog.tree.flatMap(home => home.children)) : { on: 0, off: 0 }, [catalog])
   const allSkillCount = counts.on + counts.off
+  const settingsMode = props.workspaces !== undefined
+  const workspaceList = props.workspaces ?? []
+  const workspaceItems = workspaceList.map(workspace => ({ id: workspace.path, label: workspace.title || workspace.path }))
+  const selectedWorkspace = workspaceList.find(workspace => workspace.path === folder)
+  const projectChildren = settingsMode && catalog !== undefined
+    ? catalog.tree.filter(home => home.home === 'project-dsh' || home.home === 'project-agents').flatMap(home => home.children)
+    : []
+  const mergedProjectChildren = clusterFlatPacks(projectChildren).filter(node => needle === '' || nodeMatches(node, needle))
+  const projectCounts = countSkills(projectChildren)
+  const projectCount = projectCounts.on + projectCounts.off
+  const showProjectGroup = settingsMode && catalog?.workspaceSkills === true && workspaceList.length > 0
+  const showProjectGroupContent = showProjectGroup && (needle === '' || mergedProjectChildren.length > 0)
+  const projectOpen = needle !== '' || (expanded['project-group'] ?? true)
+  const visibleHomes = catalog === undefined ? [] : settingsMode
+    ? catalog.tree.filter(home => home.home === 'agent' || home.home === 'dsh')
+    : catalog.tree
   const canBulk = layerReady && !busy && catalog !== undefined && allSkillCount > 0
   const moreDisabled = tab === 'mcp' ? mcpBulk === undefined || mcpBulk.disabled : !canBulk
   const moreItems = [
@@ -318,11 +348,38 @@ export function SkillHubPanel(props: {
         {catalog === undefined && error === undefined ? <div className={css.skeleton} aria-label={t('loading')}>
           <div className={css.skel} /><div className={css.skel} /><div className={css.skel} />
         </div> : null}
-        {catalog !== undefined && allSkillCount === 0 && needle === '' ? <div className={css.emptyCard} data-ud-check="skillhub-skills-empty">
+        {catalog !== undefined && allSkillCount === 0 && needle === '' && !showProjectGroup ? <div className={css.emptyCard} data-ud-check="skillhub-skills-empty">
           <div className={css.emptyIcon}><IconSkillOutlineRegular size={28} /></div>
           <h4 className={css.emptyTitle}>{t('skills.empty.title')}</h4><p className={css.emptyDesc}>{t('skills.empty.desc')}</p>
         </div> : null}
-        {catalog !== undefined && (allSkillCount > 0 || needle !== '') ? catalog.tree.map(home => {
+        {catalog !== undefined && (allSkillCount > 0 || needle !== '' || showProjectGroup) ? <>
+        {showProjectGroupContent ? <section className={css.projectGroup} data-project-skills="" aria-label={t('project.group')}>
+          <div className={css.projectHead}>
+            <button type="button" className={css.chevron} aria-expanded={projectOpen}
+              aria-label={t(projectOpen ? 'collapse' : 'expand', { name: t('project.group') })}
+              onClick={() => setExpanded(current => ({ ...current, 'project-group': !(current['project-group'] ?? true) }))}>
+              <IconChevronRightOutlineRegular size={14} />
+            </button>
+            <span className={css.projectTitle}>{t('project.group')}</span>
+            {projectCount > 1 ? <Tag tone="quiet">{skillCountLabel(t, projectCount)}</Tag> : null}
+            <span className={css.projectSpacer} />
+            <Menu open={workspaceOpen} onClose={() => setWorkspaceOpen(false)}
+              onSelect={id => { setWorkspaceOpen(false); setPickedFolder(id) }} items={workspaceItems} align="end" compact portal
+              anchor={<button type="button" className={css.workspaceSelect} aria-haspopup="menu" aria-expanded={workspaceOpen}
+                aria-label={t('workspace.aria')} title={selectedWorkspace?.path ?? ''} onClick={() => setWorkspaceOpen(value => !value)}>
+                <IconFolderOpenOutlineRegular size={14} />
+                <span className={css.workspacePrefix}>{t('project.workspace')}</span>
+                <span className={css.workspaceName}>{selectedWorkspace?.title || selectedWorkspace?.path || ''}</span>
+                <IconChevronDownOutlineRegular size={14} />
+              </button>} />
+          </div>
+          {projectOpen ? (mergedProjectChildren.length === 0
+            ? <p className={css.projectEmpty}>{t(needle === '' ? 'project.empty' : 'empty.search')}</p>
+            : mergedProjectChildren.map(node => <TreeNode key={node.kind === 'root-skill' ? node.id : node.path} node={node}
+                depth={1} needle={needle} expanded={expanded} setExpanded={setExpanded}
+                disabled={!layerReady || busy} t={t} onToggle={toggleIds} />)) : null}
+        </section> : null}
+        {visibleHomes.map(home => {
           const children = clusterFlatPacks(home.children).filter(node => needle === '' || nodeMatches(node, needle))
           const hideHomeChrome = props.surface === 'popover' && catalog.tree.filter(row => row.children.length > 0).length <= 1
           const homeKey = `home:${home.home}`
@@ -350,7 +407,8 @@ export function SkillHubPanel(props: {
             </div> : null}
             {homeOpen ? tree : null}
           </section>
-        }) : null}
+        })}
+        </> : null}
       </div>
       {notice ? <Toast key={notice.seq} text={t(notice.key)} onDone={() => setNotice(current => current?.seq === notice.seq ? undefined : current)} /> : null}
     </>}

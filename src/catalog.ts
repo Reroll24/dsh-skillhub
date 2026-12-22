@@ -1,6 +1,7 @@
 import { propagatedGate, type PropagationMetadata } from './propagation.ts'
+import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs'
-import { basename, dirname, join, posix, relative, sep } from 'node:path'
+import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
 
 const IGNORE = new Set(['.git', 'node_modules', '.system'])
 const HOST_SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -9,7 +10,9 @@ export function isHostSkillName(name: string): boolean {
   return HOST_SKILL_NAME.test(name)
 }
 
-export type HomeKind = 'agent' | 'dsh'
+export type UserHomeKind = 'agent' | 'dsh'
+export type ProjectHomeKind = 'project-dsh' | 'project-agents'
+export type HomeKind = UserHomeKind | ProjectHomeKind
 export type Gate = 'on' | 'off'
 export type VisibilityLayer = 'global' | 'project' | 'session'
 export type LayerGate = Gate | 'inherit'
@@ -44,8 +47,35 @@ export const VisibilityDocument = {
   },
 } as const
 
-export function skillId(home: HomeKind, relPath: string): SkillId {
-  return `${home}:${relPath.split(sep).join('/')}` as SkillId
+/**
+ * Stable project scope key. Project-local gates are stored in the user's
+ * SkillHub store, keyed by this hash so two workspaces never share a gate even
+ * when their skill directories use the same relative skill name.
+ */
+export function projectScopeKey(projectRoot: string): string {
+  return createHash('sha256').update(resolve(projectRoot)).digest('hex').slice(0, 24)
+}
+
+export function skillId(home: HomeKind, relPath: string, projectRoot?: string): SkillId {
+  const relativePath = relPath.split(sep).join('/')
+  if (projectRoot === undefined) return `${home}:${relativePath}` as SkillId
+  return `${home}:${projectScopeKey(projectRoot)}/${relativePath}` as SkillId
+}
+
+/**
+ * Resolve the project root exactly like the official filesystem skill
+ * provider: the nearest ancestor containing `.git`, falling back to the
+ * starting directory when no repository marker exists.
+ */
+export function findProjectRoot(start: string): string {
+  const origin = resolve(start)
+  let current = origin
+  while (true) {
+    if (existsSync(join(current, '.git'))) return current
+    const parent = dirname(current)
+    if (parent === current) return origin
+    current = parent
+  }
 }
 
 export function packId(home: HomeKind, name: string): PackId {
@@ -175,11 +205,17 @@ export interface Catalog {
    */
   readonly resolved?: boolean
   readonly legacySessionSnapshot?: boolean
+  /** Whether workspace roots were requested by configuration. */
+  readonly workspaceSkills?: boolean
+  /** Project root used for workspace-local discovery, when available. */
+  readonly workspaceRoot?: AbsolutePath
 }
 
 export interface ResolveInput {
   readonly agentHome: AbsolutePath
   readonly dshHome: AbsolutePath
+  /** When set, also scan this project's `.dsh/skills` and `.agents/skills`. */
+  readonly projectRoot?: AbsolutePath
   readonly global?: VisibilityDocument
   readonly project?: VisibilityDocument
   readonly session?: VisibilityDocument
@@ -377,6 +413,7 @@ function walkGroup(
   broken: BrokenEntry[],
   ancestors: readonly string[],
   depth: number,
+  projectRoot?: string,
 ): FolderChild {
   const rel = posixRel(homeRoot, dir)
   // This directory's canonical path joins the ancestor chain, so a child that
@@ -389,7 +426,7 @@ function walkGroup(
     if ('error' in parsed) {
       broken.push({ home, path: skillPath, reason: parsed.error })
     } else {
-      const id = skillId(home, posix.join(rel, 'SKILL.md'))
+      const id = skillId(home, posix.join(rel, 'SKILL.md'), projectRoot)
       leaves.push({
         id,
         home,
@@ -448,7 +485,7 @@ function walkGroup(
         children.push({ kind: 'broken', home, name, path: child, reason })
         continue
       }
-      children.push(walkGroup(home, homeRoot, child, leaves, broken, chain, depth + 1))
+      children.push(walkGroup(home, homeRoot, child, leaves, broken, chain, depth + 1, projectRoot))
     }
   }
   const node: GroupNode = {
@@ -464,7 +501,13 @@ function walkGroup(
   return { ...node, gate: combineGates(collectGates(node)) }
 }
 
-function walkHome(home: HomeKind, homeRoot: string, leaves: Leaf[], broken: BrokenEntry[]): CatalogNode[] {
+function walkHome(
+  home: HomeKind,
+  homeRoot: string,
+  leaves: Leaf[],
+  broken: BrokenEntry[],
+  projectRoot?: string,
+): CatalogNode[] {
   if (!existsSync(homeRoot)) {
     return []
   }
@@ -491,7 +534,7 @@ function walkHome(home: HomeKind, homeRoot: string, leaves: Leaf[], broken: Brok
         children.push({ kind: 'broken', home, name, path, reason: parsed.error })
         continue
       }
-      const id = skillId(home, name)
+      const id = skillId(home, name, projectRoot)
       leaves.push({
         id,
         home,
@@ -534,7 +577,7 @@ function walkHome(home: HomeKind, homeRoot: string, leaves: Leaf[], broken: Brok
         try { target = readlinkSync(path) } catch { /* keep path */ }
         link = { kind: 'symlink', target }
       }
-      const walked = walkGroup(home, homeRoot, path, leaves, broken, ancestors, 1)
+      const walked = walkGroup(home, homeRoot, path, leaves, broken, ancestors, 1, projectRoot)
       if (walked.kind === 'broken') {
         children.push(walked)
         continue
@@ -655,6 +698,19 @@ export function resolveCatalog(input: ResolveInput): Catalog {
   const broken: BrokenEntry[] = []
   const agentChildren = walkHome('agent', source.agentHome, leaves, broken)
   const dshChildren = walkHome('dsh', source.dshHome, leaves, broken)
+  const projectChildren: { home: ProjectHomeKind; root: string; children: CatalogNode[] }[] = []
+  if (input.projectRoot !== undefined) {
+    const specs: readonly (readonly [ProjectHomeKind, string])[] = [
+      ['project-dsh', join(input.projectRoot, '.dsh', 'skills')],
+      ['project-agents', join(input.projectRoot, '.agents', 'skills')],
+    ]
+    for (const [home, root] of specs) {
+      const children = walkHome(home, root, leaves, broken, input.projectRoot)
+      // Keep the default (two user homes) tree unchanged when a workspace has
+      // no project-local skills; only surface roots that actually hold rows.
+      if (children.length > 0) projectChildren.push({ home, root, children })
+    }
+  }
 
   const byName = new Map<string, SkillId[]>()
   for (const leaf of leaves) {
@@ -671,6 +727,12 @@ export function resolveCatalog(input: ResolveInput): Catalog {
   }
 
   const tree: HomeRoot[] = [
+    ...projectChildren.map(entry => ({
+      kind: 'home' as const,
+      home: entry.home,
+      path: entry.root,
+      children: applyGatesToTree(entry.children, collisionIds, source, composed),
+    })),
     {
       kind: 'home',
       home: 'agent',
@@ -715,6 +777,7 @@ export function resolveCatalog(input: ResolveInput): Catalog {
     tree,
     collisions,
     broken,
+    ...(input.projectRoot !== undefined ? { workspaceRoot: input.projectRoot } : {}),
   }
 }
 function resolvedPath(path: string): string | undefined {

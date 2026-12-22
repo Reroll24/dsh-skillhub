@@ -1,6 +1,8 @@
 import { type PropagationMetadata } from './propagation.ts';
 export declare function isHostSkillName(name: string): boolean;
-export type HomeKind = 'agent' | 'dsh';
+export type UserHomeKind = 'agent' | 'dsh';
+export type ProjectHomeKind = 'project-dsh' | 'project-agents';
+export type HomeKind = UserHomeKind | ProjectHomeKind;
 export type Gate = 'on' | 'off';
 export type VisibilityLayer = 'global' | 'project' | 'session';
 export type LayerGate = Gate | 'inherit';
@@ -24,7 +26,19 @@ export declare const VisibilityDocument: {
     readonly off: (ids: readonly SkillId[]) => VisibilityDocument;
     readonly on: (ids: readonly SkillId[]) => VisibilityDocument;
 };
-export declare function skillId(home: HomeKind, relPath: string): SkillId;
+/**
+ * Stable project scope key. Project-local gates are stored in the user's
+ * SkillHub store, keyed by this hash so two workspaces never share a gate even
+ * when their skill directories use the same relative skill name.
+ */
+export declare function projectScopeKey(projectRoot: string): string;
+export declare function skillId(home: HomeKind, relPath: string, projectRoot?: string): SkillId;
+/**
+ * Resolve the project root exactly like the official filesystem skill
+ * provider: the nearest ancestor containing `.git`, falling back to the
+ * starting directory when no repository marker exists.
+ */
+export declare function findProjectRoot(start: string): string;
 export declare function packId(home: HomeKind, name: string): PackId;
 export declare function parseSkillId(id: SkillId): {
     home: HomeKind;
@@ -156,10 +170,16 @@ export interface Catalog {
      */
     readonly resolved?: boolean;
     readonly legacySessionSnapshot?: boolean;
+    /** Whether workspace roots were requested by configuration. */
+    readonly workspaceSkills?: boolean;
+    /** Project root used for workspace-local discovery, when available. */
+    readonly workspaceRoot?: AbsolutePath;
 }
 export interface ResolveInput {
     readonly agentHome: AbsolutePath;
     readonly dshHome: AbsolutePath;
+    /** When set, also scan this project's `.dsh/skills` and `.agents/skills`. */
+    readonly projectRoot?: AbsolutePath;
     readonly global?: VisibilityDocument;
     readonly project?: VisibilityDocument;
     readonly session?: VisibilityDocument;

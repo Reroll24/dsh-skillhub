@@ -21,7 +21,7 @@
 
 **dsh-skillhub** 是专为 DeepSeek Harness 设计的本地技能与 MCP 统一开关管理面板。
 
-它能自动扫描并列出磁盘上已有的所有 Skills（`~/.agents/skills` 与 `$DSH_HOME/skills`）以及运行中的 MCP 工具服务，提供 **全局 (Global) / 本项目 (Project) / 本对话 (Chat)** 三层独立开关控制与智能向下传导能力。
+它能自动扫描并列出磁盘上已有的所有 Skills（默认 `~/.agents/skills` 与 `$DSH_HOME/skills`；开启 `includeWorkspaceSkills` 后还包括当前工作区项目根的 `.dsh/skills` 与 `.agents/skills`）以及运行中的 MCP 工具服务，提供 **全局 (Global) / 本项目 (Project) / 本对话 (Chat)** 三层独立开关控制与智能向下传导能力。
 
 无需手动修改配置，安装后自动挂载，纯可见性控制，绝不修改或删除任何原始磁盘文件。
 
@@ -31,6 +31,7 @@
 
 - ⚡ **一键即用**：严格遵循 DSH 官方 Bundle 规范，一行命令自动挂载，无需繁琐接线。
 - 🗂️ **本地技能即插即用**：自动读取 Agent 目录与 DSH 目录技能，原生安全，不增删改磁盘文件。
+- 🗃️ **工作区本地 skill（可选）**：开启 `includeWorkspaceSkills` 后，按 DSH 官方规则发现当前项目根的 `.dsh/skills`（`project-dsh`）与 `.agents/skills`（`project-agents`），在设置页按工作区查看、在输入框「技能」面板随手开关，仍不改写工作区文件。默认关闭，保持 ADR 0001 的“只管理用户安装目录”行为。
 - 🎯 **三层作用范围**：全局设置机器默认值、项目管理工程级偏好、单对话按需微调，互不干扰。
 - 🔄 **智能向下传导**：全局操作同步覆盖所有层，项目操作同步所属对话，对话临时覆盖，新会话自动继承。
 - 🔌 **MCP 服务联动支持**：独立的 MCP 页签，按服务动态隐藏/暴露工具，进程常驻。
@@ -101,6 +102,22 @@ Web 命令只作用于 `web` profile，不能给桌面 App 安装插件。
 - 弹出轻量快捷面板，自由切换 **「本对话」** 与 **「本项目」**。
 - 支持快捷搜索技能、一键复制 `/<skill-name>` 命令。
 - 切换无闪烁，调整后模型下一次回复立即按新配置生效。
+
+### 3. 工作区本地 skill（可选，默认关闭）
+
+在插件配置中把 `includeWorkspaceSkills` 设为 `true`（默认 `false`）后启用。开启后会按 DSH 官方 `@deepseek-ai/dsh-skill-filesystem` 的规则扫描当前工作区的项目级 skill：
+
+| 来源 | 路径 |
+|---|---|
+| `project-dsh` | `<项目根>/.dsh/skills` |
+| `project-agents` | `<项目根>/.agents/skills` |
+
+- 项目根是当前工作目录向上最近的 `.git` 目录；没有 `.git` 时使用当前目录。格式为 `<name>/SKILL.md` 或 `<name>.md`，只扫描根目录直属一层。
+- 设置页 `skill&mcp` 的技能列表顶部有独立的「项目技能」卡片，卡片标题栏内的「工作区」下拉框用于切换要查看的已登记工作区；该下拉框只影响这张卡片里的项目级 skill，下方 Agent 目录 / DSH 目录的个人技能不受影响。
+- 项目级 skill 名称后显示「项目技能」标签；个人技能不加标签。输入框「技能」面板会自动显示**当前会话所在工作区**的项目级 skill，来源分组为「工作区 · .dsh/skills」与「工作区 · .agents/skills」。
+- 优先级与 DSH 官方一致：`project-dsh` > `project-agents` > 自定义目录 > `user-dsh` > `user-agents`。同名副本各自保留独立开关：都开启时项目级胜出；关闭项目级但用户级仍开启时，自动改用用户级同名副本；全部关闭时不再对该名字提供可调用技能。
+- 项目级开关仍保存在 `$DSH_HOME/skillhub/` 下，按项目作用域哈希隔离；不写入、不删除工作区里的任何 skill 文件。
+- 未开启配置时完全不扫描工作区，行为与 1.0.11（ADR 0001）一致。
 
 ---
 

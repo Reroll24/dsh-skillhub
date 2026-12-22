@@ -1,6 +1,6 @@
 export type LayerName = 'global' | 'project' | 'session'
 export type GateSource = LayerName
-export type HomeKind = 'agent' | 'dsh'
+export type HomeKind = 'agent' | 'dsh' | 'project-dsh' | 'project-agents'
 export type Gate = 'on' | 'off'
 export type GroupGate = 'on' | 'off' | 'mixed'
 
@@ -29,6 +29,10 @@ export type CatalogPayload = {
    */
   resolved: boolean
   legacySessionSnapshot: boolean
+  /** Host configuration: workspace-local discovery is enabled. */
+  workspaceSkills?: boolean
+  /** Project root the host resolved for workspace-local discovery. */
+  workspaceRoot?: string
 }
 
 export type HomeRoot = {
@@ -42,6 +46,7 @@ export type SkillRef = {
   id: string
   name: string
   description?: string
+  home?: HomeKind
   gate: Gate
   source: GateSource
   collision: boolean
