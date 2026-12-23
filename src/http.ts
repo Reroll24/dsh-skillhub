@@ -5,6 +5,12 @@ import type { LayerName, SkillHub, ToggleTarget, VisibilityTarget } from './hub.
 
 const PREFIX = '/skillhub'
 
+export type SkillHubConfigPatch = {
+  includeWorkspaceSkills?: boolean
+  showProjectSkillTag?: boolean
+  projectSkillTagText?: string
+}
+
 function clientCatalog(catalog: Catalog) {
   return {
     offered: catalog.offered.map(skill => ({
@@ -20,6 +26,8 @@ function clientCatalog(catalog: Catalog) {
     legacySessionSnapshot: catalog.legacySessionSnapshot === true,
     workspaceSkills: catalog.workspaceSkills === true,
     ...(catalog.workspaceRoot !== undefined ? { workspaceRoot: catalog.workspaceRoot } : {}),
+    showProjectSkillTag: catalog.showProjectSkillTag !== false,
+    projectSkillTagText: catalog.projectSkillTagText ?? '',
   }
 }
 
@@ -119,7 +127,7 @@ export function handleSkillHubHttp(
   invalidate: () => void,
   requestRejection?: (req: IncomingMessage) => 401 | 403 | 503 | undefined,
   mcp?: ReturnType<typeof installMcpVisibility>,
-  updateConfig?: (patch: { includeWorkspaceSkills?: boolean }) => Promise<void>,
+  updateConfig?: (patch: SkillHubConfigPatch) => Promise<void>,
 ) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
@@ -166,14 +174,39 @@ export function handleSkillHubHttp(
           send(res, 503, { error: 'Configuration unavailable' })
           return
         }
-        const includeWorkspaceSkills = body['includeWorkspaceSkills']
-        if (typeof includeWorkspaceSkills !== 'boolean') {
-          send(res, 400, { error: 'includeWorkspaceSkills must be boolean' })
+        const patch: SkillHubConfigPatch = {}
+        if (body['includeWorkspaceSkills'] !== undefined) {
+          if (typeof body['includeWorkspaceSkills'] !== 'boolean') {
+            send(res, 400, { error: 'includeWorkspaceSkills must be boolean' })
+            return
+          }
+          patch.includeWorkspaceSkills = body['includeWorkspaceSkills']
+        }
+        if (body['showProjectSkillTag'] !== undefined) {
+          if (typeof body['showProjectSkillTag'] !== 'boolean') {
+            send(res, 400, { error: 'showProjectSkillTag must be boolean' })
+            return
+          }
+          patch.showProjectSkillTag = body['showProjectSkillTag']
+        }
+        if (body['projectSkillTagText'] !== undefined) {
+          if (typeof body['projectSkillTagText'] !== 'string') {
+            send(res, 400, { error: 'projectSkillTagText must be string' })
+            return
+          }
+          patch.projectSkillTagText = body['projectSkillTagText']
+        }
+        if (Object.keys(patch).length === 0) {
+          send(res, 400, { error: 'at least one config field required' })
           return
         }
-        await updateConfig({ includeWorkspaceSkills })
-        invalidate()
-        send(res, 200, { includeWorkspaceSkills: hub.includeWorkspaceSkills })
+        await updateConfig(patch)
+        if (patch.includeWorkspaceSkills !== undefined) invalidate()
+        send(res, 200, {
+          includeWorkspaceSkills: hub.includeWorkspaceSkills,
+          showProjectSkillTag: hub.showProjectSkillTag,
+          projectSkillTagText: hub.projectSkillTagText,
+        })
         return
       }
       if (path === '/toggle') {

@@ -7,7 +7,10 @@ import {
   Tag, Toast, Tooltip, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
-import type { CatalogNode, CatalogPayload, Gate, GroupChild, GroupGate, HomeKind, LayerName, SkillRef } from './catalog-api.ts'
+import type {
+  CatalogNode, CatalogPayload, Gate, GroupChild, GroupGate, HomeKind, LayerName, SkillHubConfig,
+  SkillHubConfigPatch, SkillRef,
+} from './catalog-api.ts'
 import { fetchCatalog, postCatalog, postConfig } from './catalog-api.ts'
 import type { SkillHubKey } from './locales.ts'
 import css from './SkillHubPanel.module.css'
@@ -153,7 +156,10 @@ export function GateSwitch(props: { gate: Gate | GroupGate; label: string; disab
     onClick={() => props.onChange(props.gate !== 'on')}><span className={css.thumb} /></button>
 }
 type Toggle = (ids: readonly string[], on: boolean) => void
-function SkillLeaf(props: { depth: number; skill: SkillRef; label: string; disabled: boolean; t: Copy; onToggle: Toggle }) {
+function SkillLeaf(props: {
+  depth: number; skill: SkillRef; label: string; disabled: boolean; t: Copy; onToggle: Toggle
+  projectTag?: string
+}) {
   const { skill, t } = props
   const [copied, setCopied] = useState(false)
   const copySlash = () => {
@@ -166,7 +172,8 @@ function SkillLeaf(props: { depth: number; skill: SkillRef; label: string; disab
     <span className={css.chevronGhost} />
     <div className={css.cell}><div className={css.name}>
       {skill.description ? <Tooltip label={skill.description} side="top" maxWidth={320}>{name}</Tooltip> : name}
-      {skill.home === 'project-dsh' || skill.home === 'project-agents' ? <Tag tone="neutral">{t('tag.project')}</Tag> : null}
+      {props.projectTag !== undefined && (skill.home === 'project-dsh' || skill.home === 'project-agents')
+        ? <Tag tone="neutral">{props.projectTag}</Tag> : null}
       {skill.collision ? <Tag tone="warning">{t('badge.collision')}</Tag> : null}
     </div></div>
     <div className={css.actions}>
@@ -199,8 +206,9 @@ export function SkillHubPanel(props: {
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [savingWorkspace, setSavingWorkspace] = useState(false)
-  const [workspaceError, setWorkspaceError] = useState<string>()
+  const [savingConfig, setSavingConfig] = useState<Partial<Record<keyof SkillHubConfig, boolean>>>({})
+  const [configError, setConfigError] = useState<string>()
+  const [tagTextDraft, setTagTextDraft] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [notice, setNotice] = useState<{ key: SkillHubKey; seq: number }>()
   const [tab, setTab] = useState<'skills' | 'mcp' | 'settings'>('skills')
@@ -215,6 +223,8 @@ export function SkillHubPanel(props: {
   const key = JSON.stringify([layer, folder, sessionId])
   const activeKey = useRef(key)
   activeKey.current = key
+  const configuredTagText = catalog?.projectSkillTagText ?? ''
+  useEffect(() => { setTagTextDraft(configuredTagText) }, [configuredTagText])
   const canWriteSession = !!sessionId
   const canWriteProject = folder !== ''
   const layerReady = layer === 'global' || (layer === 'session' && canWriteSession) || (layer === 'project' && canWriteProject)
@@ -278,6 +288,9 @@ export function SkillHubPanel(props: {
   const showProjectGroup = settingsMode && catalog?.workspaceSkills === true && workspaceList.length > 0
   const showProjectGroupContent = showProjectGroup && (needle === '' || mergedProjectChildren.length > 0)
   const projectOpen = needle !== '' || (expanded['project-group'] ?? true)
+  const projectTag = catalog?.showProjectSkillTag === false
+    ? undefined
+    : configuredTagText.trim() !== '' ? configuredTagText.trim() : t('tag.project')
   const visibleHomes = catalog === undefined ? [] : settingsMode
     ? catalog.tree.filter(home => home.home === 'agent' || home.home === 'dsh')
     : catalog.tree
@@ -302,18 +315,29 @@ export function SkillHubPanel(props: {
       setNotice({ key: refreshed ? 'refresh.done' : 'refresh.failed', seq: noticeSeq.current })
     }
   }
-  const saveWorkspaceSetting = async (on: boolean) => {
-    if (savingWorkspace) return
-    setSavingWorkspace(true)
-    setWorkspaceError(undefined)
+  const saveConfig = async (key: keyof SkillHubConfig, patch: SkillHubConfigPatch) => {
+    if (savingConfig[key] === true) return
+    setSavingConfig(current => ({ ...current, [key]: true }))
+    setConfigError(undefined)
     try {
-      await postConfig({ includeWorkspaceSkills: on })
+      await postConfig(patch)
       await load()
     } catch (caught) {
-      setWorkspaceError(String(caught))
+      setConfigError(String(caught))
     } finally {
-      setSavingWorkspace(false)
+      setSavingConfig(current => {
+        const next = { ...current }
+        delete next[key]
+        return next
+      })
     }
+  }
+  const saveWorkspaceSetting = (on: boolean) => { void saveConfig('includeWorkspaceSkills', { includeWorkspaceSkills: on }) }
+  const saveTagVisibility = (on: boolean) => { void saveConfig('showProjectSkillTag', { showProjectSkillTag: on }) }
+  const saveTagText = () => {
+    const next = tagTextDraft.trim()
+    if (next === configuredTagText.trim()) return
+    void saveConfig('projectSkillTagText', { projectSkillTagText: next })
   }
   const onMoreSelect = (id: string) => {
     setMoreOpen(false)
@@ -350,8 +374,8 @@ export function SkillHubPanel(props: {
             onClick={() => setMoreOpen(value => !value)} />} /> : null}
       </div>
     </div>
-    {workspaceError !== undefined ? <p className={css.error} role="alert">
-      {t('error.save', { error: workspaceError })}
+    {configError !== undefined ? <p className={css.error} role="alert">
+      {t('error.save', { error: configError })}
     </p> : null}
     {tab === 'settings' ? <div className={css.settingsPage} data-ud-check="skillhub-workspace-setting">
       <div className={css.settingItem}>
@@ -359,10 +383,34 @@ export function SkillHubPanel(props: {
           <span className={css.settingTitle}>{t('workspace.settings.title')}</span>
           <GateSwitch gate={catalog?.workspaceSkills === true ? 'on' : 'off'}
             label={t('switch.workspace', { state: gateWord(t, catalog?.workspaceSkills === true ? 'on' : 'off') })}
-            disabled={catalog === undefined || savingWorkspace || busy}
-            onChange={on => { void saveWorkspaceSetting(on) }} />
+            disabled={catalog === undefined || savingConfig.includeWorkspaceSkills === true || busy}
+            onChange={saveWorkspaceSetting} />
         </div>
         <p className={css.settingDesc}>{t('workspace.settings.desc')}</p>
+      </div>
+      <div className={css.settingItem} data-ud-check="skillhub-project-tag-setting">
+        <div className={css.settingHeader}>
+          <span className={css.settingTitle}>{t('projectTag.toggle.title')}</span>
+          <GateSwitch gate={catalog?.showProjectSkillTag === false ? 'off' : 'on'}
+            label={t('switch.projectTag', { state: gateWord(t, catalog?.showProjectSkillTag === false ? 'off' : 'on') })}
+            disabled={catalog === undefined || savingConfig.showProjectSkillTag === true || busy}
+            onChange={saveTagVisibility} />
+        </div>
+        <p className={css.settingDesc}>{t('projectTag.toggle.desc')}</p>
+      </div>
+      <div className={css.settingItem} data-ud-check="skillhub-project-tag-text-setting">
+        <label className={css.settingTitle} htmlFor="skillhub-project-tag-text">{t('projectTag.text.title')}</label>
+        <Input id="skillhub-project-tag-text" className={css.field ?? ''}
+          value={tagTextDraft} placeholder={t('tag.project')} aria-label={t('projectTag.text.title')}
+          disabled={catalog === undefined || savingConfig.projectSkillTagText === true || busy}
+          onChange={event => setTagTextDraft(event.currentTarget.value)}
+          onBlur={saveTagText}
+          onKeyDown={event => {
+            if (event.key !== 'Enter') return
+            event.preventDefault()
+            event.currentTarget.blur()
+          }} />
+        <p className={css.settingDesc}>{t('projectTag.text.desc')}</p>
       </div>
     </div> : tab === 'mcp' ? <McpPanel surface={props.surface} layer={layer} sessionId={sessionId} folder={folder}
       canWriteSession={canWriteSession} canWriteProject={canWriteProject} layerReady={layerReady}
@@ -398,7 +446,7 @@ export function SkillHubPanel(props: {
           const tree = children.length === 0 ? <p className={css.empty}>{t(needle === '' ? 'empty.home' : 'empty.search')}</p>
             : children.map(node => <TreeNode key={node.kind === 'root-skill' ? node.id : node.path} node={node}
               depth={hideHomeChrome ? 0 : 1} needle={needle} expanded={expanded} setExpanded={setExpanded}
-              disabled={!layerReady || busy} t={t} onToggle={toggleIds} />)
+              disabled={!layerReady || busy} t={t} onToggle={toggleIds} projectTag={projectTag} />)
           return <section key={home.home} className={css.home} aria-label={label}>
             {!hideHomeChrome ? <div className={css.row} style={{ '--depth': '0' } as CSSProperties} data-folder="">
               <button type="button" className={css.chevron} aria-expanded={homeOpen}
@@ -443,7 +491,7 @@ export function SkillHubPanel(props: {
             ? <p className={css.projectEmpty}>{t(needle === '' ? 'project.empty' : 'empty.search')}</p>
             : mergedProjectChildren.map(node => <TreeNode key={node.kind === 'root-skill' ? node.id : node.path} node={node}
                 depth={1} needle={needle} expanded={expanded} setExpanded={setExpanded}
-                disabled={!layerReady || busy} t={t} onToggle={toggleIds} />)) : null}
+                disabled={!layerReady || busy} t={t} onToggle={toggleIds} projectTag={projectTag} />)) : null}
         </section> : null}
       </div>
       {notice ? <Toast key={notice.seq} text={t(notice.key)} onDone={() => setNotice(current => current?.seq === notice.seq ? undefined : current)} /> : null}
@@ -453,7 +501,7 @@ export function SkillHubPanel(props: {
 function TreeNode(props: {
   node: Node; depth: number; needle: string; expanded: Record<string, boolean>
   setExpanded: (next: Record<string, boolean> | ((current: Record<string, boolean>) => Record<string, boolean>)) => void
-  disabled: boolean; t: Copy; onToggle: Toggle
+  disabled: boolean; t: Copy; onToggle: Toggle; projectTag?: string
 }) {
   const { node, t } = props
   const style = { '--depth': String(props.depth) } as CSSProperties
@@ -464,7 +512,8 @@ function TreeNode(props: {
     </div></div>
   </div>
   const leaf = soleSkill(node)
-  if (leaf) return <SkillLeaf depth={props.depth} skill={leaf} label={node.name} disabled={props.disabled} t={t} onToggle={props.onToggle} />
+  if (leaf) return <SkillLeaf depth={props.depth} skill={leaf} label={node.name} disabled={props.disabled} t={t}
+    onToggle={props.onToggle} projectTag={props.projectTag} />
   if (node.kind === 'root-skill') return null
   const children = folderChildren(node)
   const ids = collectSkillIds([node])
@@ -487,7 +536,7 @@ function TreeNode(props: {
     </div>
     {open ? <>
       {node.skill && children.length ? <SkillLeaf depth={props.depth + 1} skill={node.skill} label={node.skill.name}
-        disabled={props.disabled} t={t} onToggle={props.onToggle} /> : null}
+        disabled={props.disabled} t={t} onToggle={props.onToggle} projectTag={props.projectTag} /> : null}
       {children.filter(child => props.needle === '' || nodeMatches(child, props.needle)).map(child =>
         <TreeNode key={child.path} {...props} node={child} depth={props.depth + 1} />)}
     </> : null}

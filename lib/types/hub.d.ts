@@ -12,6 +12,10 @@ export interface HubPaths {
     readonly storeDir: string;
     /** Opt in to workspace-local discovery under the current project root. */
     readonly includeWorkspaceSkills?: boolean | (() => boolean);
+    /** Temporary UI option: show the project-skill label next to local skills. */
+    readonly showProjectSkillTag?: boolean | (() => boolean);
+    /** Temporary UI option: custom text for the project-skill label. */
+    readonly projectSkillTagText?: string | (() => string);
 }
 export type VisibilityTarget = {
     readonly kind: 'skill';
@@ -36,9 +40,15 @@ export type ToggleTarget = VisibilityTarget & {
 export declare class SkillHub {
     readonly paths: HubPaths;
     private readonly workspaceSkillsSource;
+    private readonly projectTagVisibleSource;
+    private readonly projectTagTextSource;
     constructor(paths: HubPaths);
     /** Current opt-in value; a function source lets the Host refresh it live. */
     get includeWorkspaceSkills(): boolean;
+    /** Current project-skill label visibility, read live from configuration. */
+    get showProjectSkillTag(): boolean;
+    /** Current custom project-skill label text; empty means the locale default. */
+    get projectSkillTagText(): string;
     private globalPath;
     private projectPath;
     private sessionPath;

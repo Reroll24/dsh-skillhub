@@ -99,6 +99,18 @@ test('includeWorkspaceSkills is a live volatile config field', () => {
   assert.equal(serialized.meta.default, false)
 })
 
+test('project-skill tag debug settings are live volatile config fields', () => {
+  const projected = Config.toJSON()
+  const root = projected.refs[String(projected.uid)]
+  for (const [name, fallback] of [['showProjectSkillTag', true], ['projectSkillTagText', '']]) {
+    const field = Config.dict[name]
+    assert.equal(field.meta.volatile, true)
+    const serialized = projected.refs[String(root.dict[name])]
+    assert.equal(serialized.meta.volatile, true)
+    assert.equal(serialized.meta.default, fallback)
+  }
+})
+
 test('workspace discovery reads a live includeWorkspaceSkills source on every catalog call', async () => {
   const root = await mkdtemp(join(tmpdir(), 'skillhub-workspace-live-'))
   const agent = join(root, 'agent')
@@ -300,7 +312,47 @@ test('HTTP catalog exposes workspace metadata and accepts project-home toggles',
   assert.deepEqual(JSON.parse(toggled.result.body).offered, [])
 })
 
-test('HTTP config endpoint saves includeWorkspaceSkills through the Host writer', async () => {
+test('project-skill tag settings are read live into the catalog payload', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skillhub-project-tag-'))
+  const agent = join(root, 'agent')
+  const dsh = join(root, 'dsh')
+  const repo = join(root, 'repo')
+  await mkdir(agent, { recursive: true })
+  await mkdir(dsh, { recursive: true })
+  await mkdir(join(repo, '.git'), { recursive: true })
+  let show = true
+  let text = ''
+  const hub = new SkillHub({
+    agentHome: agent,
+    dshHome: dsh,
+    storeDir: join(root, 'store'),
+    showProjectSkillTag: () => show,
+    projectSkillTagText: () => text,
+  })
+  const handle = handleSkillHubHttp(hub, () => {}, () => undefined)
+  const url = `/skillhub/catalog?folder=${encodeURIComponent(repo)}&layer=project`
+  const read = async () => {
+    const payload = response()
+    await handle(request(url, undefined, 'GET'), payload)
+    assert.equal(payload.result.status, 200)
+    return JSON.parse(payload.result.body)
+  }
+
+  let payload = await read()
+  assert.equal(payload.showProjectSkillTag, true)
+  assert.equal(payload.projectSkillTagText, '')
+  show = false
+  text = '本地技能'
+  payload = await read()
+  assert.equal(payload.showProjectSkillTag, false)
+  assert.equal(payload.projectSkillTagText, '本地技能')
+
+  const defaults = new SkillHub({ agentHome: agent, dshHome: dsh, storeDir: join(root, 'store-default') })
+  assert.equal(defaults.showProjectSkillTag, true)
+  assert.equal(defaults.projectSkillTagText, '')
+})
+
+test('HTTP config endpoint reads and saves workspace and project-tag debug settings through the Host writer', async () => {
   const root = await mkdtemp(join(tmpdir(), 'skillhub-workspace-config-'))
   const agent = join(root, 'agent')
   const dsh = join(root, 'dsh')
@@ -309,37 +361,96 @@ test('HTTP config endpoint saves includeWorkspaceSkills through the Host writer'
   await mkdir(dsh, { recursive: true })
   await mkdir(join(repo, '.git'), { recursive: true })
   await skillFile(join(repo, '.dsh', 'skills', 'local-only'), 'local-only')
-  let live = false
+  let include = false
+  let show = true
+  let text = ''
   const writes = []
+  let invalidated = 0
   const hub = new SkillHub({
     agentHome: agent,
     dshHome: dsh,
     storeDir: join(root, 'store'),
-    includeWorkspaceSkills: () => live,
+    includeWorkspaceSkills: () => include,
+    showProjectSkillTag: () => show,
+    projectSkillTagText: () => text,
   })
-  const handle = handleSkillHubHttp(hub, () => {}, () => undefined, undefined, async patch => {
+  const handle = handleSkillHubHttp(hub, () => { invalidated += 1 }, () => undefined, undefined, async patch => {
     writes.push(patch)
-    live = patch.includeWorkspaceSkills === true
+    if (patch.includeWorkspaceSkills !== undefined) include = patch.includeWorkspaceSkills
+    if (patch.showProjectSkillTag !== undefined) show = patch.showProjectSkillTag
+    if (patch.projectSkillTagText !== undefined) text = patch.projectSkillTagText
   })
   const catalogUrl = `/skillhub/catalog?folder=${encodeURIComponent(repo)}&layer=project`
   const before = response()
   await handle(request(catalogUrl, undefined, 'GET'), before)
-  assert.equal(JSON.parse(before.result.body).workspaceSkills, false)
+  const beforeBody = JSON.parse(before.result.body)
+  assert.equal(beforeBody.workspaceSkills, false)
+  assert.equal(beforeBody.showProjectSkillTag, true)
+  assert.equal(beforeBody.projectSkillTagText, '')
 
   const updated = response()
   await handle(request('/skillhub/config', { includeWorkspaceSkills: true }), updated)
   assert.equal(updated.result.status, 200)
-  assert.deepEqual(JSON.parse(updated.result.body), { includeWorkspaceSkills: true })
+  assert.deepEqual(JSON.parse(updated.result.body), {
+    includeWorkspaceSkills: true,
+    showProjectSkillTag: true,
+    projectSkillTagText: '',
+  })
   assert.deepEqual(writes, [{ includeWorkspaceSkills: true }])
+  assert.equal(invalidated, 1)
+
+  const hidden = response()
+  await handle(request('/skillhub/config', { showProjectSkillTag: false }), hidden)
+  assert.equal(hidden.result.status, 200)
+  assert.deepEqual(JSON.parse(hidden.result.body), {
+    includeWorkspaceSkills: true,
+    showProjectSkillTag: false,
+    projectSkillTagText: '',
+  })
+  assert.deepEqual(writes[1], { showProjectSkillTag: false })
+  assert.equal(invalidated, 1)
+
+  const renamed = response()
+  await handle(request('/skillhub/config', { projectSkillTagText: '本地技能' }), renamed)
+  assert.equal(renamed.result.status, 200)
+  assert.deepEqual(JSON.parse(renamed.result.body), {
+    includeWorkspaceSkills: true,
+    showProjectSkillTag: false,
+    projectSkillTagText: '本地技能',
+  })
+  assert.deepEqual(writes[2], { projectSkillTagText: '本地技能' })
+
+  const combined = response()
+  await handle(request('/skillhub/config', { showProjectSkillTag: true, projectSkillTagText: '项目技能' }), combined)
+  assert.equal(combined.result.status, 200)
+  assert.deepEqual(JSON.parse(combined.result.body), {
+    includeWorkspaceSkills: true,
+    showProjectSkillTag: true,
+    projectSkillTagText: '项目技能',
+  })
+  assert.deepEqual(writes[3], { showProjectSkillTag: true, projectSkillTagText: '项目技能' })
+  assert.equal(invalidated, 1)
+
   const after = response()
   await handle(request(catalogUrl, undefined, 'GET'), after)
-  assert.equal(JSON.parse(after.result.body).workspaceSkills, true)
-  assert.ok(JSON.parse(after.result.body).tree.some(home => home.home === 'project-dsh'))
+  const afterBody = JSON.parse(after.result.body)
+  assert.equal(afterBody.workspaceSkills, true)
+  assert.equal(afterBody.showProjectSkillTag, true)
+  assert.equal(afterBody.projectSkillTagText, '项目技能')
+  assert.ok(afterBody.tree.some(home => home.home === 'project-dsh'))
 
-  const invalid = response()
-  await handle(request('/skillhub/config', { includeWorkspaceSkills: 'yes' }), invalid)
-  assert.equal(invalid.result.status, 400)
-  assert.equal(writes.length, 1)
+  for (const body of [
+    { includeWorkspaceSkills: 'yes' },
+    { showProjectSkillTag: 1 },
+    { projectSkillTagText: false },
+    {},
+    { unknown: true },
+  ]) {
+    const invalid = response()
+    await handle(request('/skillhub/config', body), invalid)
+    assert.equal(invalid.result.status, 400, JSON.stringify(body))
+  }
+  assert.equal(writes.length, 4)
 
   const unavailable = response()
   const noWriter = handleSkillHubHttp(hub, () => {}, () => undefined)
@@ -347,15 +458,31 @@ test('HTTP config endpoint saves includeWorkspaceSkills through the Host writer'
   assert.equal(unavailable.result.status, 503)
 })
 
-test('settings panel exposes the workspace-local skills switch wired to the config API', () => {
+test('settings panel exposes workspace-local and project-tag debug settings wired to the config API', () => {
   const panel = readFileSync(new URL('../src/client/SkillHubPanel.tsx', import.meta.url), 'utf8')
   const api = readFileSync(new URL('../src/client/catalog-api.ts', import.meta.url), 'utf8')
   const locales = readFileSync(new URL('../src/client/locales.ts', import.meta.url), 'utf8')
   assert.match(panel, /data-ud-check="skillhub-workspace-setting"/)
-  assert.match(panel, /postConfig\(\{ includeWorkspaceSkills: on \}\)/)
+  assert.match(panel, /data-ud-check="skillhub-project-tag-setting"/)
+  assert.match(panel, /data-ud-check="skillhub-project-tag-text-setting"/)
+  assert.match(panel, /saveConfig\('includeWorkspaceSkills', \{ includeWorkspaceSkills: on \}\)/)
+  assert.match(panel, /saveConfig\('showProjectSkillTag', \{ showProjectSkillTag: on \}\)/)
+  assert.match(panel, /saveConfig\('projectSkillTagText', \{ projectSkillTagText: next \}\)/)
+  assert.match(panel, /postConfig\(patch\)/)
+  assert.match(panel, /<Input id="skillhub-project-tag-text"/)
+  assert.match(panel, /onBlur=\{saveTagText\}/)
+  assert.match(panel, /event\.currentTarget\.blur\(\)/)
+  assert.match(panel, /props\.projectTag !== undefined/)
+  assert.match(panel, /catalog\?\.showProjectSkillTag === false/)
+  assert.match(panel, /catalog\?\.projectSkillTagText \?\? ''/)
   assert.match(panel, /IconSettingsOutlineRegular/)
   assert.match(panel, /setTab\('settings'\)/)
   assert.match(api, /export async function postConfig/)
+  assert.match(api, /showProjectSkillTag\?: boolean/)
+  assert.match(api, /projectSkillTagText\?: string/)
   assert.match(locales, /'workspace\.settings\.title'/)
+  assert.match(locales, /'projectTag\.toggle\.title'/)
+  assert.match(locales, /'projectTag\.text\.title'/)
+  assert.match(locales, /'switch\.projectTag'/)
   assert.match(locales, /'error\.save'/)
 })

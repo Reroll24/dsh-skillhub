@@ -8,7 +8,7 @@ import z from '@deepseek-ai/schemastery'
 import { McpHub } from './mcp.ts'
 import { installMcpVisibility } from './mcp-runtime.ts'
 import { SkillHub } from './hub.ts'
-import { handleSkillHubHttp } from './http.ts'
+import { handleSkillHubHttp, type SkillHubConfigPatch } from './http.ts'
 import { createSkillHubProvider } from './provider.ts'
 
 export const name = 'dsh-skillhub'
@@ -23,12 +23,28 @@ export interface Config {
    * ADR 0001 scopes SkillHub to installed user homes unless this is enabled.
    */
   includeWorkspaceSkills: Volatile<boolean>
+  /**
+   * Temporary debugging option: show the project-skill label next to
+   * workspace-local skills. Defaults to true to preserve the current UI.
+   */
+  showProjectSkillTag: Volatile<boolean>
+  /**
+   * Temporary debugging option: text shown inside the project-skill label.
+   * Empty falls back to the current UI locale's default label.
+   */
+  projectSkillTagText: Volatile<string>
 }
 
 export const Config = z.object({
   enabled: z.boolean().default(true).volatile(),
   includeWorkspaceSkills: z.boolean().default(false)
     .description('Manage workspace-local skills in the current project (.dsh/skills and .agents/skills)')
+    .volatile(),
+  showProjectSkillTag: z.boolean().default(true)
+    .description('Show the project-skill label next to workspace-local skills (temporary debugging option)')
+    .volatile(),
+  projectSkillTagText: z.string().default('')
+    .description('Text shown inside the project-skill label (temporary debugging option; empty uses the default)')
     .volatile(),
 })
 
@@ -103,6 +119,8 @@ export function apply(ctx: Context, config: Config) {
     dshHome: defaultDshHome(),
     storeDir: defaultStoreDir(),
     includeWorkspaceSkills: () => config.includeWorkspaceSkills.get() === true,
+    showProjectSkillTag: () => config.showProjectSkillTag?.get() !== false,
+    projectSkillTagText: () => config.projectSkillTagText?.get() ?? '',
   })
   let control: SkillProviderControl | undefined
   ctx.skills.registerProvider((next) => {
@@ -121,11 +139,18 @@ export function apply(ctx: Context, config: Config) {
   ctx.effect(() => onVolatileUpdate('loader/volatile-update', (paths) => {
     if (paths.some(path => path.length === 1 && path[0] === 'includeWorkspaceSkills')) invalidate()
   }), 'dsh-skillhub live config invalidation')
-  const updateConfig = async (patch: { includeWorkspaceSkills?: boolean }) => {
-    const entry = (ctx.fiber as unknown as { entry?: unknown }).entry
-    const editor = (ctx.get as unknown as (name: string) => unknown)('configEditor') as ConfigEditorLike | undefined
-    if (entry === undefined || editor === undefined) throw new Error('Configuration cannot be saved in this profile')
-    await editor.edit(entry, current => ({ ...current, ...patch }))
+  let configWrites: Promise<void> = Promise.resolve()
+  const updateConfig = (patch: SkillHubConfigPatch): Promise<void> => {
+    // Serialize read-modify-write patches so two quick settings changes cannot
+    // overwrite each other with an older config snapshot.
+    const next = configWrites.catch(() => undefined).then(async () => {
+      const entry = (ctx.fiber as unknown as { entry?: unknown }).entry
+      const editor = (ctx.get as unknown as (name: string) => unknown)('configEditor') as ConfigEditorLike | undefined
+      if (entry === undefined || editor === undefined) throw new Error('Configuration cannot be saved in this profile')
+      await editor.edit(entry, current => ({ ...current, ...patch }))
+    })
+    configWrites = next.catch(() => undefined)
+    return next
   }
   const connection = connectionAuth(ctx)
   const handler = handleSkillHubHttp(hub, invalidate, request => hostRejection(connection, request), mcp, updateConfig)

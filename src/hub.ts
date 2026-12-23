@@ -21,6 +21,10 @@ export interface HubPaths {
   readonly storeDir: string
   /** Opt in to workspace-local discovery under the current project root. */
   readonly includeWorkspaceSkills?: boolean | (() => boolean)
+  /** Temporary UI option: show the project-skill label next to local skills. */
+  readonly showProjectSkillTag?: boolean | (() => boolean)
+  /** Temporary UI option: custom text for the project-skill label. */
+  readonly projectSkillTagText?: string | (() => string)
 }
 export type VisibilityTarget =
   | { readonly kind: 'skill'; readonly id: SkillId }
@@ -102,13 +106,23 @@ function targetIds(catalog: Catalog, target: VisibilityTarget): SkillId[] {
 
 export class SkillHub {
   private readonly workspaceSkillsSource: () => boolean
+  private readonly projectTagVisibleSource: () => boolean
+  private readonly projectTagTextSource: () => string
   constructor(readonly paths: HubPaths) {
     const source = paths.includeWorkspaceSkills
     this.workspaceSkillsSource = typeof source === 'function' ? source : () => source === true
+    const visible = paths.showProjectSkillTag
+    this.projectTagVisibleSource = typeof visible === 'function' ? visible : () => visible !== false
+    const text = paths.projectSkillTagText
+    this.projectTagTextSource = typeof text === 'function' ? text : () => text ?? ''
     for (const path of [paths.agentHome, paths.dshHome, paths.storeDir]) mkdirSync(path, { recursive: true })
   }
   /** Current opt-in value; a function source lets the Host refresh it live. */
   get includeWorkspaceSkills(): boolean { return this.workspaceSkillsSource() === true }
+  /** Current project-skill label visibility, read live from configuration. */
+  get showProjectSkillTag(): boolean { return this.projectTagVisibleSource() !== false }
+  /** Current custom project-skill label text; empty means the locale default. */
+  get projectSkillTagText(): string { return this.projectTagTextSource() ?? '' }
   private globalPath(): string { return join(this.paths.storeDir, 'global.json') }
   private projectPath(folder: string): string { return join(this.paths.storeDir, 'projects', `${folderKey(folder)}.json`) }
   private sessionPath(id: string): string {
@@ -142,6 +156,8 @@ export class SkillHub {
         ...(project !== undefined ? { project } : {}), ...(session !== undefined ? { session } : {}) }),
       layer,
       workspaceSkills: includeWorkspaceSkills,
+      showProjectSkillTag: this.showProjectSkillTag,
+      projectSkillTagText: this.projectSkillTagText,
       ...(query.resolved ? { resolved: true } : {}),
       ...(session?.legacySnapshot ? { legacySessionSnapshot: true } : {}),
     }

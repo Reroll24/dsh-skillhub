@@ -33,6 +33,10 @@ export type CatalogPayload = {
   workspaceSkills?: boolean
   /** Project root the host resolved for workspace-local discovery. */
   workspaceRoot?: string
+  /** Host configuration: show the project-skill label next to local skills. */
+  showProjectSkillTag?: boolean
+  /** Host configuration: custom project-skill label text; empty uses the locale default. */
+  projectSkillTagText?: string
 }
 
 export type HomeRoot = {
@@ -160,11 +164,18 @@ export async function postCatalog(path: string, body: Record<string, unknown>): 
   throw new Error('SkillHub returned an unexpected response')
 }
 
-export async function postConfig(patch: { includeWorkspaceSkills: boolean }): Promise<void> {
+export type SkillHubConfig = {
+  includeWorkspaceSkills: boolean
+  showProjectSkillTag: boolean
+  projectSkillTagText: string
+}
+export type SkillHubConfigPatch = Partial<SkillHubConfig>
+
+export async function postConfig(patch: SkillHubConfigPatch): Promise<SkillHubConfig> {
   const response = await fetch(`${BASE}/config`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(patch),
   })
-  await readJson(response)
+  return await readJson(response) as SkillHubConfig
 }

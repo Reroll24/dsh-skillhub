@@ -174,6 +174,10 @@ export interface Catalog {
     readonly workspaceSkills?: boolean;
     /** Project root used for workspace-local discovery, when available. */
     readonly workspaceRoot?: AbsolutePath;
+    /** Temporary UI option: show the project-skill label next to local skills. */
+    readonly showProjectSkillTag?: boolean;
+    /** Temporary UI option: custom text for the project-skill label. */
+    readonly projectSkillTagText?: string;
 }
 export interface ResolveInput {
     readonly agentHome: AbsolutePath;
