@@ -1,9 +1,13 @@
 import type { installMcpVisibility } from './mcp-runtime.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Catalog, HomeKind, SkillId } from './catalog.ts'
+import type { Catalog, HomeKind, SkillId, UserHomeKind } from './catalog.ts'
 import type { LayerName, SkillHub, ToggleTarget, VisibilityTarget } from './hub.ts'
 
 const PREFIX = '/skillhub'
+
+export type SkillHubConfigPatch = {
+  includeWorkspaceSkills?: boolean
+}
 
 function clientCatalog(catalog: Catalog) {
   return {
@@ -18,6 +22,8 @@ function clientCatalog(catalog: Catalog) {
     layer: catalog.layer,
     resolved: catalog.resolved === true,
     legacySessionSnapshot: catalog.legacySessionSnapshot === true,
+    workspaceSkills: catalog.workspaceSkills === true,
+    ...(catalog.workspaceRoot !== undefined ? { workspaceRoot: catalog.workspaceRoot } : {}),
   }
 }
 
@@ -87,8 +93,9 @@ function visibilityTarget(body: Record<string, unknown>): VisibilityTarget {
   if (kind === 'ids' && isSkillIdList(body['ids'])) {
     return { kind: 'ids', ids: body['ids'] }
   }
-  if (kind === 'home' && (body['home'] === 'agent' || body['home'] === 'dsh')) {
-    return { kind: 'home', home: body['home'] }
+  if (kind === 'home' && (body['home'] === 'agent' || body['home'] === 'dsh'
+    || body['home'] === 'project-dsh' || body['home'] === 'project-agents')) {
+    return { kind: 'home', home: body['home'] as HomeKind }
   }
   if (
     kind === 'group'
@@ -116,6 +123,7 @@ export function handleSkillHubHttp(
   invalidate: () => void,
   requestRejection?: (req: IncomingMessage) => 401 | 403 | 503 | undefined,
   mcp?: ReturnType<typeof installMcpVisibility>,
+  updateConfig?: (patch: SkillHubConfigPatch) => Promise<void>,
 ) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
@@ -155,6 +163,30 @@ export function handleSkillHubHttp(
         for (const key of ['folder', 'sessionId']) if (body[key] !== undefined && typeof body[key] !== 'string') throw new Error(`invalid ${key}`)
         const q: import('./mcp.ts').McpCatalogQuery = { layer, ...(typeof body['folder'] === 'string' ? { folder: body['folder'] } : {}), ...(typeof body['sessionId'] === 'string' ? { sessionId: body['sessionId'] } : {}) }
         send(res, 200, mcp.mutate(q, body['server'], path === '/mcp/toggle' ? body['on'] as boolean : undefined))
+        return
+      }
+      if (path === '/config') {
+        if (updateConfig === undefined) {
+          send(res, 503, { error: 'Configuration unavailable' })
+          return
+        }
+        const patch: SkillHubConfigPatch = {}
+        if (body['includeWorkspaceSkills'] !== undefined) {
+          if (typeof body['includeWorkspaceSkills'] !== 'boolean') {
+            send(res, 400, { error: 'includeWorkspaceSkills must be boolean' })
+            return
+          }
+          patch.includeWorkspaceSkills = body['includeWorkspaceSkills']
+        }
+        if (Object.keys(patch).length === 0) {
+          send(res, 400, { error: 'at least one config field required' })
+          return
+        }
+        await updateConfig(patch)
+        if (patch.includeWorkspaceSkills !== undefined) invalidate()
+        send(res, 200, {
+          includeWorkspaceSkills: hub.includeWorkspaceSkills,
+        })
         return
       }
       if (path === '/toggle') {
@@ -211,7 +243,7 @@ export function handleSkillHubHttp(
           send(res, 400, { error: 'sourceDir and home required' })
           return
         }
-        const catalog = hub.install(body['sourceDir'], body['home'] as HomeKind)
+        const catalog = hub.install(body['sourceDir'], body['home'] as UserHomeKind)
         invalidate()
         send(res, 200, clientCatalog(catalog))
         return

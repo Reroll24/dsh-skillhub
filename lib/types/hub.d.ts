@@ -1,4 +1,4 @@
-import { type Catalog, type HomeKind, type SkillId, type VisibilityLayer } from './catalog.ts';
+import { type Catalog, type HomeKind, type SkillId, type UserHomeKind, type VisibilityLayer } from './catalog.ts';
 export type LayerName = VisibilityLayer;
 export type CatalogQuery = {
     readonly sessionId?: string;
@@ -10,6 +10,8 @@ export interface HubPaths {
     readonly agentHome: string;
     readonly dshHome: string;
     readonly storeDir: string;
+    /** Opt in to workspace-local discovery under the current project root. */
+    readonly includeWorkspaceSkills?: boolean | (() => boolean);
 }
 export type VisibilityTarget = {
     readonly kind: 'skill';
@@ -33,7 +35,10 @@ export type ToggleTarget = VisibilityTarget & {
 };
 export declare class SkillHub {
     readonly paths: HubPaths;
+    private readonly workspaceSkillsSource;
     constructor(paths: HubPaths);
+    /** Current opt-in value; a function source lets the Host refresh it live. */
+    get includeWorkspaceSkills(): boolean;
     private globalPath;
     private projectPath;
     private sessionPath;
@@ -57,6 +62,6 @@ export declare class SkillHub {
     }): Catalog;
     resetSession(sessionId: string, folder?: string): Catalog;
     resetProject(folder: string): Catalog;
-    install(sourceDir: string, home: HomeKind): Catalog;
+    install(sourceDir: string, home: UserHomeKind): Catalog;
 }
 //# sourceMappingURL=hub.d.ts.map
