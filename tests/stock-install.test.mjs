@@ -103,10 +103,9 @@ test('documents the official web install one-liner', () => {
 })
 
 test('pnpm pack stages the stock bundle files', () => {
-  const packed = spawnSync(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', ['pack', '--dry-run'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
+  const packed = process.platform === 'win32'
+    ? spawnSync('pnpm.cmd pack --dry-run', { cwd: root, encoding: 'utf8', shell: true })
+    : spawnSync('pnpm', ['pack', '--dry-run'], { cwd: root, encoding: 'utf8' })
   assert.equal(packed.status, 0, packed.stderr || packed.stdout)
   const listing = `${packed.stdout}\n${packed.stderr}`
   assert.match(listing, /lib\/dsh-skillhub\.js/)
