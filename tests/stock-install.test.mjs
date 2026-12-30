@@ -88,14 +88,15 @@ test('peer range accepts Harness 0.2.2, 0.3.0-rc.1 and 0.4.0-rc.1 and rejects ne
   assert.equal(JSON.stringify(pkg).includes('0.1.5-rc'), false)
   assert.equal(JSON.stringify(pkg).includes('0.1.7-rc'), false)
   assert.equal(JSON.stringify(pkg).includes('0.2.0-alpha'), false)
-  assert.equal(pkg.version, '1.0.11')
+  assert.equal(pkg.version, '1.0.12')
 })
 
 test('documents the official web install one-liner', () => {
   const readme = read('README.md')
   const lead = readme.slice(0, 600)
-  assert.match(readme, /dsh plugin --profile web add @aa2246740\/dsh-skillhub@1\.0\.11/)
-  assert.match(readme, /github:aa2246740\/dsh-skillhub#v1\.0\.11/)
+  assert.match(readme, /dsh plugin --profile web add @aa2246740\/dsh-skillhub@1\.0\.12/)
+  assert.match(readme, /github:aa2246740\/dsh-skillhub#v1\.0\.12/)
+  assert.doesNotMatch(readme, /@aa2246740\/dsh-skillhub@1\.0\.11|dsh-skillhub#v1\.0\.11/)
   assert.doesNotMatch(readme, /@aa2246740\/dsh-skillhub@1\.0\.10|dsh-skillhub#v1\.0\.10/)
   assert.doesNotMatch(readme, /@aa2246740\/dsh-skillhub@1\.0\.9|dsh-skillhub#v1\.0\.9/)
   assert.match(lead, /无需 pnpm、本地构建或 DSHX/)
