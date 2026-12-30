@@ -8,7 +8,7 @@ import semver from 'semver'
 
 const satisfies = (version, range) => semver.satisfies(version, range, { includePrerelease: false })
 const satisfiesHost = (version, range) => semver.satisfies(version, range, { includePrerelease: true })
-const DSH_RANGE = '>=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0'
+const DSH_RANGE = '>=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (name) => readFileSync(join(root, name), 'utf8')
@@ -47,20 +47,23 @@ test('ships the prebuilt web client without machine paths', () => {
   assert.doesNotMatch(client, /(?:^|[\s"'`=(])(?:\/(?:Users|home|opt|var|tmp|private|agent)\/|[A-Za-z]:\\)/)
 })
 
-test('peer range accepts Harness 0.2.2 and 0.3.0-rc.1 and rejects neighboring lines', () => {
+test('peer range accepts Harness 0.2.2, 0.3.0-rc.1 and 0.4.0-rc.1 and rejects neighboring lines', () => {
   const pkg = JSON.parse(read('package.json'))
   const peers = Object.entries(pkg.peerDependencies).filter(([name]) => name.startsWith('@deepseek-ai/dsh-'))
   assert.ok(peers.length >= 11)
   assert.equal(pkg.engines.dsh, DSH_RANGE)
   for (const [name, range] of peers) {
     assert.equal(range, DSH_RANGE, name)
-    assert.equal(pkg.devDependencies[name], '0.3.0-rc.1', name)
+    assert.equal(pkg.devDependencies[name], '0.4.0-rc.2', name)
     for (const check of [satisfies, satisfiesHost]) {
       assert.equal(check('0.2.2-rc.1', range), true, name)
       assert.equal(check('0.2.2-rc.5', range), true, name)
       assert.equal(check('0.2.2', range), true, name)
       assert.equal(check('0.3.0-rc.1', range), true, name)
       assert.equal(check('0.3.0', range), true, name)
+      assert.equal(check('0.4.0-rc.1', range), true, name)
+      assert.equal(check('0.4.0-rc.2', range), true, name)
+      assert.equal(check('0.4.0', range), true, name)
       assert.equal(check('0.2.1', range), false, name)
       assert.equal(check('0.2.1-rc.5', range), false, name)
       assert.equal(check('0.2.2-alpha.1', range), false, name)
@@ -69,25 +72,31 @@ test('peer range accepts Harness 0.2.2 and 0.3.0-rc.1 and rejects neighboring li
       assert.equal(check('0.3.0-alpha.1', range), false, name)
       assert.equal(check('0.3.1-0', range), false, name)
       assert.equal(check('0.3.1-alpha.1', range), false, name)
+      assert.equal(check('0.4.0-alpha.1', range), false, name)
+      assert.equal(check('0.4.1-0', range), false, name)
+      assert.equal(check('0.4.1-alpha.1', range), false, name)
     }
   }
-  assert.equal(pkg.peerDependencies['@deepseek-ai/cordis'], '^4.1.0 || ~4.2.0')
-  assert.equal(pkg.devDependencies['@deepseek-ai/cordis'], '4.2.0')
+  assert.equal(pkg.peerDependencies['@deepseek-ai/cordis'], '^4.1.0 || ~4.2.0 || ~4.3.0')
+  assert.equal(pkg.devDependencies['@deepseek-ai/cordis'], '4.3.0')
   assert.equal(satisfies('4.2.0', pkg.peerDependencies['@deepseek-ai/cordis']), true)
-  assert.equal(pkg.peerDependencies['@deepseek-ai/schemastery'], '^3.19.0 || ~3.20.0')
-  assert.equal(pkg.devDependencies['@deepseek-ai/schemastery'], '3.20.0')
+  assert.equal(satisfies('4.3.0', pkg.peerDependencies['@deepseek-ai/cordis']), true)
+  assert.equal(pkg.peerDependencies['@deepseek-ai/schemastery'], '^3.19.0 || ~3.20.0 || ~3.21.0')
+  assert.equal(pkg.devDependencies['@deepseek-ai/schemastery'], '3.21.0')
   assert.equal(satisfies('3.20.0', pkg.peerDependencies['@deepseek-ai/schemastery']), true)
+  assert.equal(satisfies('3.21.0', pkg.peerDependencies['@deepseek-ai/schemastery']), true)
   assert.equal(JSON.stringify(pkg).includes('0.1.5-rc'), false)
   assert.equal(JSON.stringify(pkg).includes('0.1.7-rc'), false)
   assert.equal(JSON.stringify(pkg).includes('0.2.0-alpha'), false)
-  assert.equal(pkg.version, '1.0.11')
+  assert.equal(pkg.version, '1.0.12')
 })
 
 test('documents the official web install one-liner', () => {
   const readme = read('README.md')
   const lead = readme.slice(0, 600)
-  assert.match(readme, /dsh plugin --profile web add @aa2246740\/dsh-skillhub@1\.0\.11/)
-  assert.match(readme, /github:aa2246740\/dsh-skillhub#v1\.0\.11/)
+  assert.match(readme, /dsh plugin --profile web add @aa2246740\/dsh-skillhub@1\.0\.12/)
+  assert.match(readme, /github:aa2246740\/dsh-skillhub#v1\.0\.12/)
+  assert.doesNotMatch(readme, /@aa2246740\/dsh-skillhub@1\.0\.11|dsh-skillhub#v1\.0\.11/)
   assert.doesNotMatch(readme, /@aa2246740\/dsh-skillhub@1\.0\.10|dsh-skillhub#v1\.0\.10/)
   assert.doesNotMatch(readme, /@aa2246740\/dsh-skillhub@1\.0\.9|dsh-skillhub#v1\.0\.9/)
   assert.match(lead, /无需 pnpm、本地构建或 DSHX/)
@@ -95,10 +104,9 @@ test('documents the official web install one-liner', () => {
 })
 
 test('pnpm pack stages the stock bundle files', () => {
-  const packed = spawnSync(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', ['pack', '--dry-run'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
+  const packed = process.platform === 'win32'
+    ? spawnSync('pnpm.cmd pack --dry-run', { cwd: root, encoding: 'utf8', shell: true })
+    : spawnSync('pnpm', ['pack', '--dry-run'], { cwd: root, encoding: 'utf8' })
   assert.equal(packed.status, 0, packed.stderr || packed.stdout)
   const listing = `${packed.stdout}\n${packed.stderr}`
   assert.match(listing, /lib\/dsh-skillhub\.js/)
