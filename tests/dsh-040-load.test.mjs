@@ -40,7 +40,7 @@ class ToolCatalog extends Service {
     return []
   }
   schemas() {
-    throw new Error('0.3.0-rc.1 removed tools.schemas()')
+    throw new Error('0.4.0-rc.2 lists tools with getAll()')
   }
   get() {
     return undefined
@@ -79,10 +79,10 @@ function response() {
   }
 }
 
-test('official 0.3.0-rc.1 checker accepts this manifest on 0.3.0-rc.1 and 0.2.2', async () => {
+test('official 0.4.0-rc.2 checker accepts this manifest on 0.4.0-rc.1+ and older lines', async () => {
   const boot = dirname(require.resolve('@deepseek-ai/dsh-app-boot/package.json'))
   const bootManifest = JSON.parse(readFileSync(join(boot, 'package.json'), 'utf8'))
-  assert.equal(bootManifest.version, '0.3.0-rc.1')
+  assert.equal(bootManifest.version, '0.4.0-rc.2')
   // Node refuses to strip TypeScript that lives under node_modules, so load the
   // published checker source from a temp copy. It imports only semver.
   const dir = await mkdtemp(join(tmpdir(), 'skillhub-compat-'))
@@ -93,27 +93,28 @@ test('official 0.3.0-rc.1 checker accepts this manifest on 0.3.0-rc.1 and 0.2.2'
   await symlink(dirname(require.resolve('semver/package.json')), join(dir, 'node_modules/semver'), 'dir')
   const { evaluatePluginCompatibility, getDshRuntimeVersion } = await import(pathToFileURL(join(dir, 'src/plugin-compatibility.ts')))
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(getDshRuntimeVersion(), '0.3.0-rc.1')
-  assert.equal(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.1'), undefined)
-  assert.equal(evaluatePluginCompatibility(manifest, {}, '0.2.2'), undefined)
-  assert.equal(evaluatePluginCompatibility(manifest, {}, '0.2.2-rc.5'), undefined)
-  const rejected = evaluatePluginCompatibility(manifest, {}, '0.3.0-alpha.1')
-  assert.equal(rejected.requirements['engines.dsh'], manifest.engines.dsh)
-  assert.equal(evaluatePluginCompatibility(manifest, {}, '0.2.3')?.requirements['engines.dsh'], manifest.engines.dsh)
+  assert.equal(getDshRuntimeVersion(), '0.4.0-rc.2')
+  for (const version of ['0.2.2-rc.1', '0.2.2-rc.5', '0.2.2', '0.3.0-rc.1', '0.3.0', '0.4.0-rc.1', '0.4.0-rc.2', '0.4.0']) {
+    assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, version)
+  }
+  for (const version of ['0.2.2-alpha.1', '0.2.3', '0.3.0-alpha.1', '0.3.1-alpha.1', '0.4.0-alpha.1', '0.4.1-0', '0.4.1-alpha.1']) {
+    const rejected = evaluatePluginCompatibility(manifest, {}, version)
+    assert.equal(rejected?.requirements['engines.dsh'], manifest.engines.dsh, version)
+  }
 })
 
-test('0.3.0-rc.1 connection exposes admit and web routes default to required auth', () => {
+test('0.4.0-rc.2 connection exposes admit and web routes default to required auth', () => {
   assert.equal(typeof HostConnectionService.prototype.admit, 'function')
   assert.equal(Object.hasOwn(HostConnectionService.prototype, 'requestRejection'), false)
   const web = readFileSync(require.resolve('@deepseek-ai/dsh-host-webserver'), 'utf8')
   assert.match(web, /auth \?\? "required"/)
   const skill = JSON.parse(readFileSync(require.resolve('@deepseek-ai/dsh-skill/package.json'), 'utf8'))
-  assert.equal(skill.version, '0.3.0-rc.1')
-  assert.equal(skill.peerDependencies['@deepseek-ai/cordis'], '~4.2.0')
+  assert.equal(skill.version, '0.4.0-rc.2')
+  assert.equal(skill.peerDependencies['@deepseek-ai/cordis'], '~4.3.0')
 })
 
-test('built plugin loads on Cordis 4.2 with the 0.3.0-rc.1 skill and connection services', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'skillhub-030-'))
+test('built plugin loads on Cordis 4.3 with the 0.4.0-rc.2 skill and connection services', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skillhub-040-'))
   const previousHome = process.env.DSH_HOME
   const previousAgents = process.env.DSH_AGENTS_HOME
   process.env.DSH_HOME = join(root, 'dsh')
