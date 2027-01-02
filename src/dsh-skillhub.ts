@@ -8,7 +8,7 @@ import z from '@deepseek-ai/schemastery'
 import { McpHub } from './mcp.ts'
 import { installMcpVisibility } from './mcp-runtime.ts'
 import { SkillHub } from './hub.ts'
-import { handleSkillHubHttp } from './http.ts'
+import { handleSkillHubHttp, type SkillHubConfigPatch } from './http.ts'
 import { createSkillHubProvider } from './provider.ts'
 
 export const name = 'dsh-skillhub'
@@ -17,10 +17,19 @@ export const inject = ['skills', 'webServer', 'connection', 'tools', 'agents']
 export interface Config {
   /** Profile field. A settings edit is stored immediately and read on the next Host load. */
   enabled: Volatile<boolean>
+  /**
+   * Opt in to discovering workspace-local skills under the current project
+   * root's `.dsh/skills` and `.agents/skills` directories. Off by default:
+   * ADR 0001 scopes SkillHub to installed user homes unless this is enabled.
+   */
+  includeWorkspaceSkills: Volatile<boolean>
 }
 
 export const Config = z.object({
   enabled: z.boolean().default(true).volatile(),
+  includeWorkspaceSkills: z.boolean().default(false)
+    .description('Manage workspace-local skills in the current project (.dsh/skills and .agents/skills)')
+    .volatile(),
 })
 
 function env(name: string): string | undefined {
@@ -42,6 +51,12 @@ function defaultStoreDir(): string {
 
 type HostRequest = Parameters<ReturnType<typeof handleSkillHubHttp>>[0]
 type HostRejection = 401 | 403 | 503
+type ConfigEditorLike = {
+  edit(
+    entry: unknown,
+    change: (current: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<void>
+}
 
 interface ConnectionAuth {
   admit?: (request: HostRequest) => { readonly rejection?: HostRejection; readonly peer?: unknown }
@@ -87,6 +102,7 @@ export function apply(ctx: Context, config: Config) {
     agentHome: defaultAgentHome(),
     dshHome: defaultDshHome(),
     storeDir: defaultStoreDir(),
+    includeWorkspaceSkills: () => config.includeWorkspaceSkills.get() === true,
   })
   let control: SkillProviderControl | undefined
   ctx.skills.registerProvider((next) => {
@@ -95,8 +111,31 @@ export function apply(ctx: Context, config: Config) {
   })
   const mcp = installMcpVisibility(ctx, new McpHub({ storeDir: defaultStoreDir() }))
   const invalidate = () => { control?.invalidate() }
+  // includeWorkspaceSkills is a volatile profile field: the Loader commits the
+  // new value into the existing reference without remounting this plugin.
+  // Clear cached provider catalogs so the next read rescans workspace roots.
+  const onVolatileUpdate = ctx.on.bind(ctx) as (
+    event: string,
+    listener: (paths: readonly (readonly string[])[]) => void,
+  ) => () => void
+  ctx.effect(() => onVolatileUpdate('loader/volatile-update', (paths) => {
+    if (paths.some(path => path.length === 1 && path[0] === 'includeWorkspaceSkills')) invalidate()
+  }), 'dsh-skillhub live config invalidation')
+  let configWrites: Promise<void> = Promise.resolve()
+  const updateConfig = (patch: SkillHubConfigPatch): Promise<void> => {
+    // Serialize read-modify-write patches so two quick settings changes cannot
+    // overwrite each other with an older config snapshot.
+    const next = configWrites.catch(() => undefined).then(async () => {
+      const entry = (ctx.fiber as unknown as { entry?: unknown }).entry
+      const editor = (ctx.get as unknown as (name: string) => unknown)('configEditor') as ConfigEditorLike | undefined
+      if (entry === undefined || editor === undefined) throw new Error('Configuration cannot be saved in this profile')
+      await editor.edit(entry, current => ({ ...current, ...patch }))
+    })
+    configWrites = next.catch(() => undefined)
+    return next
+  }
   const connection = connectionAuth(ctx)
-  const handler = handleSkillHubHttp(hub, invalidate, request => hostRejection(connection, request), mcp)
+  const handler = handleSkillHubHttp(hub, invalidate, request => hostRejection(connection, request), mcp, updateConfig)
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/skillhub',

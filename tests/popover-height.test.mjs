@@ -59,7 +59,7 @@ async function browserEnv() {
   const primitives = resolve(harness, 'packages/client/ui-primitives/lib/index.js')
   const primitiveRequire = createRequire(primitives)
   const names = ['Button', 'IconChevronRightOutlineRegular', 'IconCordisPluginOutlineRegular',
-    'IconEllipsisOutlineRegular', 'IconSearchOutlineRegular', 'IconSkillOutlineRegular',
+    'IconEllipsisOutlineRegular', 'IconSearchOutlineRegular', 'IconSettingsOutlineRegular', 'IconSkillOutlineRegular',
     'IconWarningOutlineRegular', 'Input', 'Menu', 'Pill', 'Tag', 'Toast', 'Tooltip',
     'writeClipboard']
   const entry = join(tmpdir(), 'skillhub-popover-height-entry.mjs')
