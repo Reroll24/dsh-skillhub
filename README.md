@@ -174,7 +174,7 @@ A: 关闭技能会立刻阻止后续向模型提供该技能的定义，但如�
 源码构建已内置独立构建脚本（`tools/client-build.js`），本地构建与常规测试无需 `DSHX_HARNESS`；仅运行可选的真实宿主集成测试时需要 `DSHX_HARNESS` 指向官方 `dsh-v0.4.0-rc.2` checkout。
 
 ```bash
-pnpm install --frozen-lockfile --ignore-workspace --config.auto-install-peers=false
+pnpm install --frozen-lockfile --ignore-workspace
 pnpm test
 pnpm pack
 ```

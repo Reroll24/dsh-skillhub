@@ -9,9 +9,6 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      npm_config_auto_install_peers: 'false'
-      PNPM_CONFIG_AUTO_INSTALL_PEERS: 'false'
     steps:
       - uses: actions/checkout@v4
 
@@ -24,6 +21,6 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile --ignore-workspace --config.auto-install-peers=false --config.strict-dep-builds=false
+      - run: pnpm install --frozen-lockfile --ignore-workspace --config.strict-dep-builds=false
       - run: pnpm test
       - run: pnpm pack --dry-run

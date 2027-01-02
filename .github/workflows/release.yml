@@ -20,9 +20,6 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      npm_config_auto_install_peers: 'false'
-      PNPM_CONFIG_AUTO_INSTALL_PEERS: 'false'
     steps:
       - uses: actions/checkout@v4
 
@@ -42,7 +39,7 @@ jobs:
           TAG=${GITHUB_REF_NAME#v}
           if [ "$PKG" != "$TAG" ]; then echo "tag v$TAG != package.json $PKG"; exit 1; fi
 
-      - run: pnpm install --frozen-lockfile --ignore-workspace --config.auto-install-peers=false --config.strict-dep-builds=false
+      - run: pnpm install --frozen-lockfile --ignore-workspace --config.strict-dep-builds=false
       # Typecheck, standalone build (tools/client-build.js), package identity, and tests must pass before releasing.
       - run: pnpm test
 
