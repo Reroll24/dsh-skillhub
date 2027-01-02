@@ -1,17 +1,17 @@
 {
-  "name": "@aa2246740/dsh-skillhub",
+  "name": "@reroll24/dsh-skillhub",
   "version": "1.0.12",
   "publishConfig": {
     "access": "public"
   },
-  "description": "DSH manager for user Skills already on disk in Agent home and DSH home",
+  "description": "DSH manager for Skills and MCP servers with global/project/session visibility controls",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/aa2246740/dsh-skillhub.git"
+    "url": "git+https://github.com/Reroll24/dsh-skillhub.git"
   },
-  "homepage": "https://github.com/aa2246740/dsh-skillhub#readme",
+  "homepage": "https://github.com/Reroll24/dsh-skillhub#readme",
   "bugs": {
-    "url": "https://github.com/aa2246740/dsh-skillhub/issues"
+    "url": "https://github.com/Reroll24/dsh-skillhub/issues"
   },
   "keywords": [
     "deepseek-harness",

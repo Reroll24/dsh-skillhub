@@ -92,7 +92,7 @@ window.initSkillHub = (surface = 'popover', language = 'en') => {
     slots: { inject: (_name, callback) => callback(),
       register: (options, component) => { components[options.name] = component; } }
   };
-  registered['@aa2246740/dsh-skillhub'].apply(ctx);
+  registered['@reroll24/dsh-skillhub'].apply(ctx);
   const Component = components[surface === 'page' ? 'settings.section' : 'conversation.input.left'];
   const props = { t, sessionId: 'layout-session',
     useSessions: selector => selector({ byId: { 'layout-session': { cwd: '/fixture/workspace' } } }) };

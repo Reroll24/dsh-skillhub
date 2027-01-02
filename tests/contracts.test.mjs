@@ -185,7 +185,7 @@ test('locales zh and en share identical keys/placeholders and never call Off Del
 
 test('package identity check passes for committed artifacts', async () => {
   const name = await checkPackage(root)
-  assert.equal(name, '@aa2246740/dsh-skillhub')
+  assert.equal(name, '@reroll24/dsh-skillhub')
 })
 
 test('corrupted Skill and MCP visibility docs fail closed without mutating file bytes or propagation clock', t => {
@@ -242,4 +242,3 @@ test('HTTP handler always terminates with an explicit response and returns 503 w
   assert.equal((await invoke(noMcp, 'PUT', '/skillhub/catalog')).status, 405)
   assert.equal((await invoke(noMcp, 'POST', '/skillhub/unknown', {})).status, 404)
 })
-

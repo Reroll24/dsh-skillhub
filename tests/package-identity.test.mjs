@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkPackageIdentity } from '../scripts/check-package.mjs'
 
-const scoped = '@aa2246740/dsh-skillhub'
+const scoped = '@reroll24/dsh-skillhub'
 const patch = name => `- insert:\n    - id: dsh-skillhub\n      name: '${name}'\n`
 const client = name => `window.__ModuleLoader__.load({ id: ${JSON.stringify(name)}, factory() { throw new Error('must stay lazy') } })`
 
