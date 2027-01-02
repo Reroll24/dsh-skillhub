@@ -3,7 +3,7 @@ import { Button, IconCordisPluginOutlineRegular, Tag } from '@deepseek-ai/dsh-cl
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LayerName } from './catalog-api.ts'
 import type { SkillHubKey } from './locales.ts'
-import { GateSwitch, gateWord, notifyCatalogChanged, sourceLabel, useCatalogRefresh, type SkillHubSurface } from './SkillHubPanel.tsx'
+import { GateSwitch, gateWord, notifyCatalogChanged, overrideHint, overrideLabel, useCatalogRefresh, type SkillHubSurface } from './SkillHubPanel.tsx'
 import css from './SkillHubPanel.module.css'
 
 type Catalog = { servers: { name: string; tools: number; gate: 'on' | 'off'; source: LayerName; supported: boolean }[] }
@@ -130,21 +130,24 @@ export function McpPanel(props: McpPanelProps) {
       </div> : null}
       {catalog !== undefined && catalog.servers.length > 0 ? <div className={css.card}>
         <div className={css.cardBody}>
-          {catalog.servers.map(server => <div key={server.name} className={css.row} data-leaf="">
-            <div className={css.cell}><div className={css.name}>
-              <span className={css.nameText}>{server.name}</span>
-            </div></div>
-            <Tag tone="quiet" className={css.tag}>{t('mcp.tools', { n: server.tools })}</Tag>
-            <span className={css.src}>{sourceLabel(t, server.source)}</span>
-            {!server.supported ? <Tag tone="warning" className={css.tag}>{t('mcp.unsupported')}</Tag> : null}
-            <span className={css.grow} />
-            <GateSwitch
-              gate={server.gate}
-              label={t('switch.mcp', { name: server.name, state: gateWord(t, server.gate) })}
-              disabled={!layerReady || busy || (!server.supported && server.gate === 'on')}
-              onChange={on => void update([server.name], on)}
-            />
-          </div>)}
+          {catalog.servers.map(server => {
+            const override = overrideLabel(t, server.source)
+            return <div key={server.name} className={css.row} data-leaf="">
+              <div className={css.cell}><div className={css.name}>
+                <span className={css.nameText}>{server.name}</span>
+              </div></div>
+              <Tag tone="quiet" className={css.tag}>{t('mcp.tools', { n: server.tools })}</Tag>
+              {override !== undefined ? <span className={css.src} title={overrideHint(t, server.source)}>{override}</span> : null}
+              {!server.supported ? <Tag tone="warning" className={css.tag}>{t('mcp.unsupported')}</Tag> : null}
+              <span className={css.grow} />
+              <GateSwitch
+                gate={server.gate}
+                label={t('switch.mcp', { name: server.name, state: gateWord(t, server.gate) })}
+                disabled={!layerReady || busy || (!server.supported && server.gate === 'on')}
+                onChange={on => void update([server.name], on)}
+              />
+            </div>
+          })}
           {lockedUnsupported.length > 0 ? <p className={css.note}>{t('mcp.unsupported.reason')}</p> : null}
         </div>
       </div> : null}

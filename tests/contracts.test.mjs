@@ -165,6 +165,24 @@ test('UI entrypoints enforce Global-in-Settings and Chat/Project-in-Composer own
   assert.match(css, /\.field\s*\{[^}]*box-sizing:\s*border-box\s*;/, '.field must use border-box so 0.2.2-rc.5 Input wrapper does not overflow horizontally')
 })
 
+test('row badges only mark Project/Chat overrides and stay hidden for the Global default', () => {
+  const panel = read('src/client/SkillHubPanel.tsx')
+  const mcp = read('src/client/McpPanel.tsx')
+  assert.match(panel, /export function overrideLabel\(t: Copy, layer: LayerName\): string \| undefined \{\s*return layer === 'project' \? t\('override\.project'\) : layer === 'session' \? t\('override\.session'\) : undefined/)
+  assert.match(panel, /const override = props\.showSource \? overrideLabel\(t, skill\.source\) : undefined/)
+  assert.match(panel, /override !== undefined \? <span className=\{css\.src\} title=\{overrideHint\(t, skill\.source\)\}>\{override\}<\/span> : null/)
+  assert.match(mcp, /const override = overrideLabel\(t, server\.source\)/)
+  assert.match(mcp, /override !== undefined \? <span className=\{css\.src\} title=\{overrideHint\(t, server\.source\)\}>\{override\}<\/span> : null/)
+  assert.doesNotMatch(panel, /\bsourceLabel\(/)
+  assert.doesNotMatch(mcp, /\bsourceLabel\(/)
+  assert.equal(zh['override.project'], '项目覆盖')
+  assert.equal(zh['override.session'], '本对话覆盖')
+  assert.equal(en['override.project'], 'Project override')
+  assert.equal(en['override.session'], 'Chat override')
+  assert.equal(Object.hasOwn(zh, 'layer.projectShort'), false)
+  assert.equal(Object.hasOwn(en, 'layer.projectShort'), false)
+})
+
 test('locales zh and en share identical keys/placeholders and never call Off Delete or Uninstall', () => {
   const zhKeys = Object.keys(zh).sort()
   const enKeys = Object.keys(en).sort()

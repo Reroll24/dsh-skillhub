@@ -22,9 +22,12 @@ export type WorkspaceOption = { readonly id: string; readonly path: string; read
 export function layerLabel(t: Copy, layer: LayerName): string {
   return t(layer === 'session' ? 'layer.session' : layer === 'project' ? 'layer.project' : 'layer.global')
 }
-/** Short source badge for rows: Global / Project / This Chat. */
-export function sourceLabel(t: Copy, layer: LayerName): string {
-  return layer === 'project' ? t('layer.projectShort') : layerLabel(t, layer)
+/** Badge for a row whose effective gate was overridden below Global; undefined for the Global default. */
+export function overrideLabel(t: Copy, layer: LayerName): string | undefined {
+  return layer === 'project' ? t('override.project') : layer === 'session' ? t('override.session') : undefined
+}
+export function overrideHint(t: Copy, layer: LayerName): string | undefined {
+  return layer === 'project' ? t('override.projectHint') : layer === 'session' ? t('override.sessionHint') : undefined
 }
 export function gateWord(t: Copy, gate: Gate | GroupGate): string {
   return t(gate === 'on' ? 'gate.on' : gate === 'off' ? 'gate.off' : 'gate.mixed')
@@ -181,6 +184,7 @@ function SkillLeaf(props: {
   skill: SkillRef; label: string; disabled: boolean; t: Copy; onToggle: Toggle; showSource: boolean
 }) {
   const { skill, t } = props
+  const override = props.showSource ? overrideLabel(t, skill.source) : undefined
   const [copied, setCopied] = useState(false)
   const copySlash = () => {
     void writeClipboard(`/${skill.name} `).then(ok => {
@@ -193,7 +197,7 @@ function SkillLeaf(props: {
       {skill.description ? <Tooltip label={skill.description} side="top" maxWidth={320}>{name}</Tooltip> : name}
       {skill.collision ? <Tag tone="warning" className={css.tag}>{t('badge.collision')}</Tag> : null}
     </div></div>
-    {props.showSource ? <span className={css.src}>{sourceLabel(t, skill.source)}</span> : null}
+    {override !== undefined ? <span className={css.src} title={overrideHint(t, skill.source)}>{override}</span> : null}
     <span className={css.grow} />
     <Tooltip label={copied ? t('copy.done') : t('copy.slash', { name: skill.name })} side="top">
       <button type="button" className={css.slash} aria-label={t('copy.slash', { name: skill.name })}
