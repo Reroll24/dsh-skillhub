@@ -1,10 +1,10 @@
 # Changelog
 
-## 1.0.12
+## 1.0.12-fork.1
 
 ### 仓库与发布
 
-- 本仓库改由 Reroll24 在 fork（`Reroll24/dsh-skillhub`）继续维护，并作为本 fork 的首个发布；包名 / bundle 名 / 前端注册名改为 `@reroll24/dsh-skillhub`。本 fork 不发布 npm 包，统一通过 GitHub tag 与 Release 安装；`package.json`、`cordis.patch.yml` 与 README 同步更新。上游版权（MIT © aa2246740）与署名保留。
+- 本 fork（`Reroll24/dsh-skillhub`）由 Reroll24 维护自己的发布版本，`1.0.12-fork.1` 是本 fork 的首个发布；包名 / bundle 名 / 前端注册名改为 `@reroll24/dsh-skillhub`。本 fork 不发布 npm 包，统一通过 `fork-v*` tag 与 GitHub Release 安装（首个发布为 `fork-v1.0.12-fork.1`）；`package.json`、`cordis.patch.yml` 与 README 同步更新。上游版权（MIT © aa2246740）与署名保留。
 
 ### 新增
 
@@ -14,6 +14,13 @@
 - 输入框「技能」面板自动显示当前会话工作区的项目级 skill，区分「工作区 · .dsh/skills」与「工作区 · .agents/skills」来源。
 - 项目级开关保存在 `$DSH_HOME/skillhub/`，skill ID 带项目作用域哈希，多个工作区互不影响，且不写入或删除工作区文件。
 - provider 按官方优先级接入工作区副本：`project-dsh`（rank 50）> `project-agents`（150）> 自定义根（300）> `user-dsh`（350）> `user-agents`（351）。同名副本各自保留独立开关：都开启时项目级胜出；关闭项目级但用户级仍开启时，自动改用用户级同名副本；全部关闭时以不可调用候选遮蔽官方 provider，不再提供该名字。若某个名字存在项目级副本，选中候选（包括回退的用户级副本、较低优先级的项目级副本）会带上该名字最高项目级优先级 rank，确保官方 filesystem provider 不会重新露出被关闭的项目级版本。
+
+### 界面
+
+- 输入框技能面板改为向上弹出，并按可用空间限制高度。
+- 技能行重做为来源卡片样式，标题按相对层级显示，文件夹箭头改为内联布局。
+- 工作区本地技能相关选项整理进设置页，并补充 Global 作用域说明。
+- MCP 行改为扁平布局，增加来源徽标，并展示不可切换的原因。
 
 ### 兼容
 

@@ -94,8 +94,8 @@ test('peer range accepts Harness 0.2.2, 0.3.0-rc.1 and 0.4.0-rc.1 and rejects ne
 test('documents the official web install one-liner', () => {
   const readme = read('README.md')
   const lead = readme.slice(0, 600)
-  assert.match(readme, /dsh plugin --profile web add github:Reroll24\/dsh-skillhub#v1\.0\.12/)
-  assert.match(readme, /github:Reroll24\/dsh-skillhub#v1\.0\.12/)
+  assert.match(readme, /dsh plugin --profile web add github:Reroll24\/dsh-skillhub#fork-v1\.0\.12-fork\.1/)
+  assert.match(readme, /github:Reroll24\/dsh-skillhub#fork-v1\.0\.12-fork\.1/)
   assert.doesNotMatch(readme, /Reroll24\/dsh-skillhub#v1\.0\.11/)
   assert.doesNotMatch(readme, /Reroll24\/dsh-skillhub#v1\.0\.10/)
   assert.doesNotMatch(readme, /Reroll24\/dsh-skillhub#v1\.0\.9/)
