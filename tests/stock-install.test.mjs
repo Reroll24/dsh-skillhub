@@ -88,7 +88,7 @@ test('peer range accepts Harness 0.2.2, 0.3.0-rc.1 and 0.4.0-rc.1 and rejects ne
   assert.equal(JSON.stringify(pkg).includes('0.1.5-rc'), false)
   assert.equal(JSON.stringify(pkg).includes('0.1.7-rc'), false)
   assert.equal(JSON.stringify(pkg).includes('0.2.0-alpha'), false)
-  assert.equal(pkg.version, '1.0.12')
+  assert.equal(pkg.version, '1.0.12-fork.1')
 })
 
 test('documents the official web install one-liner', () => {

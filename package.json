@@ -1,6 +1,6 @@
 {
   "name": "@reroll24/dsh-skillhub",
-  "version": "1.0.12",
+  "version": "1.0.12-fork.1",
   "publishConfig": {
     "access": "public"
   },
