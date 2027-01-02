@@ -16,7 +16,7 @@ test('official RC2 graph discovers the canonical package and serves the matching
   ], { encoding: 'utf8', env: process.env, timeout: 30_000 })
   const evidence = JSON.parse(stdout)
   assert.deepEqual(evidence.results, [
-    { installedName: '@aa2246740/dsh-skillhub', graphContainsClient: true, servedClientRegistersExpectedId: true },
+    { installedName: '@reroll24/dsh-skillhub', graphContainsClient: true, servedClientRegistersExpectedId: true },
     { installedName: 'dsh-skillhub', graphContainsClient: false, servedClientRegistersExpectedId: false },
   ])
 })

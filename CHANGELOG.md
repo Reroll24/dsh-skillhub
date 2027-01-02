@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.12
+
+### 仓库与发布
+
+- 本仓库改由 Reroll24 在 fork（`Reroll24/dsh-skillhub`）继续维护，并作为本 fork 的首个发布；包名 / bundle 名 / 前端注册名改为 `@reroll24/dsh-skillhub`。本 fork 不发布 npm 包，统一通过 GitHub tag 与 Release 安装；`package.json`、`cordis.patch.yml` 与 README 同步更新。上游版权（MIT © aa2246740）与署名保留。
 
 ### 新增
 
@@ -16,10 +20,6 @@
 - `includeWorkspaceSkills` 默认 `false`：不配置时仍只扫描 `~/.agents/skills` 与 `$DSH_HOME/skills`，保持 ADR 0001 契约与 1.0.11 的默认行为。
 - HTTP `/skillhub/catalog` 新增 `workspaceSkills` 布尔字段与可选 `workspaceRoot` 字段，供客户端决定是否展示工作区选择条。
 - HTTP `/skillhub/config` 新增保存 `includeWorkspaceSkills` 的接口，保存后刷新目录缓存。
-
-## 1.0.12
-
-### 兼容
 
 - 适配 DeepSeek Harness **0.4.0-rc.1** 起的 0.4.0 线（实测 `0.4.0-rc.1` 与 `0.4.0-rc.2`，含正式版 0.4.0；`@deepseek-ai/cordis@4.3.0`、`@deepseek-ai/schemastery@3.21.0`）。`engines.dsh` 与全部 `@deepseek-ai/dsh-*` peer 范围为 `>=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0`：接受 0.2.2/0.3.0 旧线与 0.4.0-rc.1、0.4.0-rc.2、0.4.0，拒绝 0.4.0 alpha 与 0.4.1。开发依赖钉在 `0.4.0-rc.2`。0.4.0-rc.1 相对 rc.2 没有破坏性变更（升级指南无 `v0.4.0-rc.1` 条目，rc.2 仅修复新建文件权限与分叉按钮显示），另在临时环境以 `0.4.0-rc.1` 依赖跑通类型检查、构建与加载测试；源码无需改动。
 - Cordis peer 为 `^4.1.0 || ~4.2.0 || ~4.3.0`，Schemastery peer 为 `^3.19.0 || ~3.20.0 || ~3.21.0`；`tools/client-build.js` 同步 `dsh-v0.4.0-rc.2` 的 `INLINE_SAFE` 规则。

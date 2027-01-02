@@ -1,0 +1,61 @@
+name: Release
+
+# Push a v* tag to run the checks, pack the plugin and create a GitHub Release
+# with the tarball attached. Nothing is published to npm.
+# Manual runs (workflow_dispatch) only install, test and pack.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      npm_config_auto_install_peers: 'false'
+      PNPM_CONFIG_AUTO_INSTALL_PEERS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Check tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          PKG=$(node -p "require('./package.json').version")
+          TAG=${GITHUB_REF_NAME#v}
+          if [ "$PKG" != "$TAG" ]; then echo "tag v$TAG != package.json $PKG"; exit 1; fi
+
+      - run: pnpm install --frozen-lockfile --ignore-workspace --config.auto-install-peers=false --config.strict-dep-builds=false
+      # Typecheck, standalone build (tools/client-build.js), package identity, and tests must pass before releasing.
+      - run: pnpm test
+
+      - name: Pack
+        run: pnpm pack
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TARBALL=$(ls ./*.tgz | head -n 1)
+          echo "asset: $TARBALL"
+          ARGS=(--title "$GITHUB_REF_NAME" --generate-notes)
+          case "$GITHUB_REF_NAME" in *-*) ARGS+=(--prerelease);; esac
+          gh release create "$GITHUB_REF_NAME" "$TARBALL" "${ARGS[@]}"

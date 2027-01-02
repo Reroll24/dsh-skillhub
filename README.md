@@ -6,10 +6,12 @@
 
 已包含编译产物；普通使用无需 pnpm、本地构建或 DSHX。
 
-[![GitHub Release](https://img.shields.io/badge/release-v1.0.12-blue?style=flat-square)](https://github.com/aa2246740/dsh-skillhub/releases)
+> 本仓库是 [aa2246740/dsh-skillhub](https://github.com/aa2246740/dsh-skillhub) 的社区维护 fork，自 `1.0.12` 起由 [Reroll24](https://github.com/Reroll24) 继续维护；MIT 协议与上游署名保留。
+
+[![GitHub Release](https://img.shields.io/badge/release-v1.0.12-blue?style=flat-square)](https://github.com/Reroll24/dsh-skillhub/releases)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.4.0--rc.2-4F46E5?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.4.0-rc.2)
 [![License](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/aa2246740/dsh-skillhub?style=flat-square)](https://github.com/aa2246740/dsh-skillhub/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/Reroll24/dsh-skillhub?style=flat-square)](https://github.com/Reroll24/dsh-skillhub/stargazers)
 
 [特性亮点](#-特性) • [一键安装](#-安装) • [使用指南](#-使用说明) • [传导机制](#-开关传导规则) • [常见问题](#-常见问题)
 
@@ -42,7 +44,7 @@
 
 ## 📦 安装
 
-支持 DeepSeek Harness **0.4.0-rc.1** 起的 0.4.0 线（实测 `0.4.0-rc.1` 与 `0.4.0-rc.2`，含正式版 0.4.0），并兼容 **0.3.0-rc.1** 起的 0.3.0 线与 **0.2.2-rc.1** 起的 0.2.2 线（含稳定版 0.2.2）。GitHub 和 npm 使用同一个包名 `@aa2246740/dsh-skillhub`，安装时不要设置 npm 别名。
+支持 DeepSeek Harness **0.4.0-rc.1** 起的 0.4.0 线（实测 `0.4.0-rc.1` 与 `0.4.0-rc.2`，含正式版 0.4.0），并兼容 **0.3.0-rc.1** 起的 0.3.0 线与 **0.2.2-rc.1** 起的 0.2.2 线（含稳定版 0.2.2）。本 fork 自 `1.0.12` 起不发布 npm 包，统一通过 GitHub tag 安装（`github:Reroll24/dsh-skillhub#v1.0.12`）；上游 npm 包 `@aa2246740/dsh-skillhub` 仅保留 1.0.11 及更早版本。
 
 **版本对照**（装错版本会被 DSH 在启动时整体拒绝，表现为「装了但完全没有入口」）：
 
@@ -54,26 +56,22 @@
 | 0.1.7-rc.x | `1.0.2`（1.0.4+ 不兼容） |
 | 0.1.5 | `1.0.1` |
 
+> 本 fork 自 `1.0.12` 起通过 GitHub tag / Release 发布；表中 `1.0.11` 及更早版本仍位于上游 npm 包 `@aa2246740/dsh-skillhub`。
+
 ### DSH Studio 桌面 App（推荐）
 
 打开 **设置 → 插件 → 添加插件**，在“包名或地址”中输入：
 
 ```text
-@aa2246740/dsh-skillhub@1.0.12
+github:Reroll24/dsh-skillhub#v1.0.12
 ```
 
-也可安装相同版本的 GitHub 包：
+桌面插件管理器会操作 Desktop profile；普通使用不需要 clone、构建或安装 DSHX。安装完成后点击 **「立即启用」**，或在插件列表打开该插件的启用开关。显示“已安装”但未启用时，设置里不会出现入口。启用后检查 `skill&mcp` 页面；若管理器明确提示需要重新打开应用，按提示完成。
 
-```text
-github:aa2246740/dsh-skillhub#v1.0.12
-```
+### 从上游 @aa2246740/dsh-skillhub 迁移（含 1.0.4 及更早版本）
 
-任选一种安装即可。桌面插件管理器会操作 Desktop profile；普通使用不需要 clone、构建或安装 DSHX。安装完成后点击 **「立即启用」**，或在插件列表打开该插件的启用开关。显示“已安装”但未启用时，设置里不会出现入口。启用后检查 `skill&mcp` 页面；若管理器明确提示需要重新打开应用，按提示完成。
-
-### 从 1.0.4 或更早版本迁移
-
-1. 在桌面 **设置 → 插件** 中移除旧的 `dsh-skillhub` 或旧版 `@aa2246740/dsh-skillhub` 安装项。
-2. 用上面的包名安装 1.0.6，并点击「立即启用」。不要继续使用 `dsh-skillhub@npm:...` 别名，也不要保留两份安装。
+1. 在桌面 **设置 → 插件** 中移除旧的 `dsh-skillhub`、`@aa2246740/dsh-skillhub` 或其他旧安装项，不要同时保留上游包与本 fork 包。
+2. 用上面的 GitHub 地址安装 `github:Reroll24/dsh-skillhub#v1.0.12`，并点击「立即启用」。不要使用 `dsh-skillhub@npm:...` 别名，也不要保留两份安装。
 3. 检查设置中的 `skill&mcp` 页面和对话输入框上方的「技能」按钮。
 
 技能和 MCP 开关仍保存在 `$DSH_HOME/skillhub/`，迁移不需要删除该目录，也不需要删除原始技能文件。
@@ -81,10 +79,10 @@ github:aa2246740/dsh-skillhub#v1.0.12
 ### Web CLI
 
 ```bash
-dsh plugin --profile web add @aa2246740/dsh-skillhub@1.0.12
+dsh plugin --profile web add github:Reroll24/dsh-skillhub#v1.0.12
 ```
 
-旧版 Web 用户先用 `dsh plugin --profile web remove dsh-skillhub` 移除旧别名项；若旧项使用带作用域的包名，则移除 `@aa2246740/dsh-skillhub` 后再安装。以安装器返回的应用结果为准处理生效步骤。
+旧版 Web 用户先用 `dsh plugin --profile web remove dsh-skillhub` 移除旧别名项；若旧项使用带作用域的包名，则移除原包名（如 `@aa2246740/dsh-skillhub`）后再安装。以安装器返回的应用结果为准处理生效步骤。
 
 Web 命令只作用于 `web` profile，不能给桌面 App 安装插件。
 
@@ -141,10 +139,10 @@ Web 用户使用：
 
 ```bash
 # 更新
-dsh plugin --profile web add @aa2246740/dsh-skillhub@1.0.12
+dsh plugin --profile web add github:Reroll24/dsh-skillhub#v1.0.12
 
 # 卸载
-dsh plugin --profile web remove @aa2246740/dsh-skillhub
+dsh plugin --profile web remove @reroll24/dsh-skillhub
 ```
 
 ---
@@ -154,7 +152,7 @@ dsh plugin --profile web remove @aa2246740/dsh-skillhub
 <details>
 <summary><b>Q: 安装后刷新页面没有出现插件功能？</b></summary>
 
-A: 先按上面的**版本对照**确认插件版本与 DSH 版本匹配——不匹配时 DSH 会在启动时整行拒绝该插件，界面上什么都看不到，重启也不会恢复。再确认安装到了当前使用的 Desktop 或 Web profile（第三方启动器的「整合包」默认装进独立 profile，需要切到那份 profile 运行），并且已点击「立即启用」或打开插件开关（部分启动器在插件报错后会自动关闭开关，升级 DSH 后需手动重新打开），再查看插件管理器的加载结果。npm 1.0.4 的包名与前端注册名不一致，即使用旧说明中的别名安装，DSH 也可能跳过前端入口。请按迁移步骤换成 1.0.6，直接使用 `@aa2246740/dsh-skillhub@1.0.12`。若仍缺少入口，请提供 DSH 版本、安装地址及管理器错误文字；反复刷新不会修复包名错误。
+A: 先按上面的**版本对照**确认插件版本与 DSH 版本匹配——不匹配时 DSH 会在启动时整行拒绝该插件，界面上什么都看不到，重启也不会恢复。再确认安装到了当前使用的 Desktop 或 Web profile（第三方启动器的「整合包」默认装进独立 profile，需要切到那份 profile 运行），并且已点击「立即启用」或打开插件开关（部分启动器在插件报错后会自动关闭开关，升级 DSH 后需手动重新打开），再查看插件管理器的加载结果。npm 1.0.4 的包名与前端注册名不一致，即使用旧说明中的别名安装，DSH 也可能跳过前端入口。请按迁移步骤移除旧项，直接使用 `github:Reroll24/dsh-skillhub#v1.0.12`。若仍缺少入口，请提供 DSH 版本、安装地址及管理器错误文字；反复刷新不会修复包名错误。
 </details>
 
 <details>
@@ -183,6 +181,10 @@ pnpm pack
 
 `prepack` 校验包名、bundle 模块名和编译后的前端注册名；不一致时拒绝打包。发布时直接使用这个包，不要再改写包名。隔离加载回归运行方式见 `tests/package-loader-runtime.test.mjs`。
 
+## 维护说明
+
+本仓库是 [aa2246740/dsh-skillhub](https://github.com/aa2246740/dsh-skillhub) 的 fork，自 `1.0.12` 起由 Reroll24 维护。`upstream` 仅作为只读参考，兼容性修复按需 cherry-pick；功能、包名与发布以本仓库为准。
+
 ## 📄 License
 
-MIT © [aa2246740](https://github.com/aa2246740)
+MIT © [aa2246740](https://github.com/aa2246740)；fork 维护：[Reroll24](https://github.com/Reroll24)
