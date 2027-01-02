@@ -1,7 +1,16 @@
-/* SkillHub — minimal surface. Components come from the host design system
- * (Pill, Tag, Menu, Toast, Tooltip, Button, Input); this sheet only owns
- * layout, the three-state GateSwitch, and the row grid. Token metrics mirror
- * the primitives: Pill 24px, Switch 36x20, Tag capsule 11/17. */
+/* SkillHub — B·精修. Components come from the host design system (Pill, Tag,
+ * Menu, Toast, Tooltip, Button, Input); this sheet owns layout, the
+ * three-state GateSwitch, the source cards, and the tree row rhythm.
+ *
+ * Rhythm of a card (popover and settings use the same component):
+ *   header title text ......... card inner 12px, no leading glyph
+ *   disclosure chevron ........ right of the title text
+ *   row pill box .............. starts at card inner 12px (same as the title)
+ *   row text .................. 20px (8px inside the pill, 8px right of title)
+ *   row padding ............... 6px top/bottom, 8px left/right (min-height 32)
+ *   nested folder children .... +14px margin, 8px padding, 1px guide line
+ * Disclosure chevrons stay in the row flow (never hanging in a gutter), so a
+ * folder label keeps its own icon and its children sit one step deeper. */
 
 .root {
   box-sizing: border-box;
@@ -23,7 +32,11 @@
   max-height: 100%;
   min-height: 0;
   overflow: auto;
-  padding: 4px 0 24px;
+  padding: 4px 0 16px;
+}
+
+.root[data-surface='page'] .search {
+  max-width: 280px;
 }
 
 .root[data-surface='popover'] {
@@ -60,7 +73,7 @@
   height: 32px;
   padding: 0 10px 0 8px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 18px;
+  border-radius: 999px;
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -117,10 +130,9 @@
   display: flex;
   flex-direction: column;
   max-width: calc(100vw - 24px);
-  /* One frame for both tabs. 100px is the single-row chrome around the list
-     (border, padding, toolbar, the Skills search row, and the gaps between
-     them). MCP has no search row, and a narrow toolbar can wrap; either one
-     used to change this box. The list fills what remains. Settings has no .menu. */
+  /* One frame for both tabs. The list fills what remains; a short viewport or
+     a flipped panel caps the box through the inline max-height from
+     useAnchoredPosition. */
   height: min(640px, calc(100vh - 24px), calc(min(480px, 60vh) + 100px));
   max-height: min(640px, calc(100vh - 24px));
   overflow: hidden;
@@ -134,6 +146,18 @@
   transform-origin: bottom left;
   animation: skillhub-panel-enter var(--skillhub-motion-panel) var(--skillhub-ease-out);
   isolation: isolate;
+}
+
+.menu[data-placement='bottom'] {
+  transform-origin: top left;
+  animation-name: skillhub-panel-enter-down;
+}
+
+/* A very short viewport leaves too little room for the search row and footer;
+ * keep the list usable instead of squeezing it to zero height. */
+.menu[data-compact] .search,
+.menu[data-compact] .footer {
+  display: none;
 }
 
 .menu::before {
@@ -153,10 +177,16 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes skillhub-panel-enter-down {
+  from { opacity: 0; transform: translateY(-5px) scale(.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 /* Toolbar: tabs + scope + overflow ------------------------------------- */
 
 .toolbar {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -191,7 +221,7 @@
   align-items: center;
   min-width: 0;
   padding: 2px;
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--dsw-alias-bg-layer-2);
 }
 
@@ -200,7 +230,7 @@
   height: 20px;
   padding: 0 8px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -226,123 +256,47 @@
 
 .segment button:focus-visible,
 .switch:focus-visible,
-.chevron:focus-visible,
+.cardTitle:focus-visible,
+.foldChevron:focus-visible,
 .nameBtn:focus-visible,
-.inherit:focus-visible,
-.layerTag:focus-visible,
+.workspaceSelect:focus-visible,
 .slash:focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary);
   outline-offset: 2px;
+}
+
+/* Global scope note (settings page only) ------------------------------- */
+
+.scopeStrip {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 8%, transparent);
+  color: var(--dsw-alias-brand-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.scopeIcon {
+  flex: none;
+  display: inline-flex;
+  margin-top: 2px;
+}
+
+.scopeTitle {
+  flex: none;
+  font-weight: 600;
 }
 
 /* Search ---------------------------------------------------------------- */
 
 .search {
   display: block;
-  min-width: 0;
-}
-
-.settingsPage {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.settingItem {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-1);
-}
-
-.settingHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.settingTitle {
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.settingDesc {
-  margin: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.projectGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  margin-top: 8px;
-  padding: 4px 0 8px;
-  border-radius: 12px;
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 4%, var(--dsw-alias-bg-layer-1));
-}
-
-.projectTitle {
-  font-weight: 600;
-}
-
-.workspaceSelect {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: min(230px, 45vw);
-  height: 28px;
-  padding: 0 8px 0 9px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 9px;
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.workspaceSelect:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.workspaceSelect:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: 2px;
-}
-
-.workspacePrefix {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.workspaceName {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
-}
-
-.projectEmpty {
-  margin: 0;
-  padding: 8px 6px 12px 50px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
 }
 
 .field {
@@ -406,14 +360,6 @@
   gap: 6px;
 }
 
-.empty {
-  margin: 0;
-  padding: 8px 6px 12px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
 .skeleton {
   display: flex;
   flex-direction: column;
@@ -442,7 +388,7 @@
   padding: 28px 20px 22px;
   margin: 8px 0;
   border: 1px dashed var(--dsw-alias-border-l2);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--dsw-alias-bg-layer-1);
   text-align: center;
 }
@@ -474,72 +420,218 @@
   line-height: 18px;
 }
 
-/* Tree rows ------------------------------------------------------------- */
+.noMatch {
+  margin: 0;
+  padding: 8px 6px 12px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
 
-.home {
+/* Source cards ---------------------------------------------------------- */
+
+.card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 7px 12px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.cardTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.cardTitleStatic {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.cardChev {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform var(--skillhub-motion-fast) var(--skillhub-ease-out);
+}
+
+.cardTitle[aria-expanded='true'] .cardChev {
+  transform: rotate(90deg);
+}
+
+.groupName {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.cardBody {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
+  padding: 3px 4px 5px 12px;
 }
 
-.home + .home {
-  margin-top: 8px;
-}
+/* Tree rows ------------------------------------------------------------- */
 
 .row {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   box-sizing: border-box;
+  min-width: 0;
   min-height: 32px;
-  padding: 3px 6px 3px calc(6px + var(--depth, 0) * 16px);
+  padding: 6px 8px;
   border-radius: 8px;
 }
 
-.row:hover {
+.row:hover,
+.folderRow:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.row[data-broken] {
-  grid-template-columns: 20px minmax(0, 1fr);
+.cell {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
-.chevron {
+.name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.nameText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tag {
+  flex: none;
+}
+
+.src {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.broken {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.brokenIcon {
   display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.note {
+  margin: 0;
+  padding: 0 8px 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 17px;
+}
+
+.projectHint {
+  padding: 4px 8px 2px;
+}
+
+/* Folder rows: the disclosure chevron stays in the row flow. */
+.folderRow {
+  gap: 4px;
+}
+
+.foldChevron {
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
 
-.chevron[aria-expanded='true'] {
-  color: var(--dsw-alias-label-secondary);
-}
-
-.chevron svg {
+.foldChevron svg {
   transition: transform var(--skillhub-motion-fast) var(--skillhub-ease-out);
 }
 
-.chevron[aria-expanded='true'] svg {
+.foldChevron[aria-expanded='true'] svg {
   transform: rotate(90deg);
-}
-
-.chevronGhost {
-  width: 20px;
-  height: 20px;
-}
-
-.cell {
-  display: flex;
-  min-width: 0;
 }
 
 .nameBtn {
@@ -558,107 +650,56 @@
   cursor: default;
 }
 
-.name {
+.kids {
   display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  color: var(--dsw-alias-label-primary);
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 0 2px 14px;
+  padding-left: 8px;
+  border-left: 1px solid var(--dsw-alias-border-l2);
 }
 
-.nameText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Layer badge that is also the "adopt into this layer" action. */
-.layerTag {
-  flex: none;
-  padding: 1px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
-  color: var(--dsw-alias-state-business-primary);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 17px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--skillhub-motion-fast) ease;
-}
-
-.layerTag:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
-}
-
-.layerTag:disabled {
-  cursor: not-allowed;
-  opacity: .45;
-}
-
-.inherit {
-  min-width: 0;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-state-business-primary);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 17px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.inherit:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
-}
-
-.inherit:disabled {
-  cursor: not-allowed;
-  opacity: .45;
-}
-
-.actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-}
-
-/* The /command chip: hidden until the row is attended to, so a full list
- * reads as names + switches only. */
+/* The /command chip floats over the row on hover/focus; it never reserves
+ * column width, so names keep the room. */
 .slash {
-  min-width: 0;
+  position: absolute;
+  top: 50%;
+  right: 50px;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
   max-width: 150px;
-  padding: 1px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
   overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
-  line-height: 17px;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
   transition: opacity var(--skillhub-motion-fast) ease, background-color var(--skillhub-motion-fast) ease;
 }
 
 .row:hover .slash,
+.row:focus-within .slash,
 .slash:focus-visible,
 .slash[data-copied] {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .slash:hover {
   background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-primary);
 }
 
 .slash[data-copied] {
@@ -674,7 +715,7 @@
   height: 20px;
   padding: 2px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--dsw-alias-border-l3);
   cursor: pointer;
 }
@@ -710,22 +751,103 @@
   transform: translateX(8px);
 }
 
-.mcpList {
+/* Workspace picker in the project card header ------------------------- */
+
+.workspaceSelect {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: min(230px, 45vw);
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.workspaceSelect:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.workspacePrefix {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.workspaceName {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+/* Plugin options card (settings page) ---------------------------------- */
+
+.optionRow {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+}
+
+.optionText {
+  min-width: 0;
+}
+
+.optionTitle {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.optionDesc {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 17px;
+}
+
+/* Popover footer -------------------------------------------------------- */
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 7px 4px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11.5px;
+  line-height: 17px;
+}
+
+.footerHint {
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu {
+  .menu,
+  .menu[data-placement='bottom'] {
     animation: none;
   }
 
   .trigger,
   .thumb,
-  .chevron svg,
+  .cardChev,
+  .foldChevron svg,
   .slash,
-  .layerTag,
   .segment button {
     transition: none;
   }

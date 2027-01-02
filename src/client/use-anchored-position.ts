@@ -5,14 +5,16 @@
  * `@deepseek-ai/dsh-client-ui-primitives` in 0.2.1 but dropped from the rc.3
  * inline module table, which left the installed client factory with an
  * `undefined` hook and unmounted the whole conversation composer slot. This
- * module ports the 0.2.1 implementation verbatim (same options, same return
- * shape) so the plugin no longer depends on that export.
+ * module ports the 0.2.1 implementation (same options, same return shape) so
+ * the plugin no longer depends on that export.
  *
  * A portaled panel is positioned from its anchor's viewport rect, which stops
  * being true the moment anything scrolls or the window resizes. This owns
- * that one concern: measure the anchor, offset the panel below or above it,
- * clamp the result inside the viewport, and re-run on scroll (capture phase),
- * on resize, and on the panel's own size changes while it is open.
+ * that one concern: measure the anchor, prefer the requested side, flip to the
+ * other side when it has more room (the composer chip sits at the bottom of
+ * the window, so clamping below it used to cover the chip itself), cap the
+ * panel's height to the room on the chosen side, and re-run on scroll
+ * (capture phase), on resize, and on the panel's own size changes while open.
  */
 import { useLayoutEffect, useState, type RefObject } from 'react'
 
@@ -29,6 +31,9 @@ export interface AnchoredPositionOptions {
 export interface AnchoredPosition {
   readonly left: number
   readonly top: number
+  /** Available height on the chosen side; the panel should not grow past it. */
+  readonly maxHeight: number
+  readonly placement: 'top' | 'bottom'
 }
 
 /** Viewport top clearance that respects frame chrome (mirrors the 0.2.1 helper). */
@@ -37,6 +42,15 @@ function overlayTopMargin(min: number): number {
   const clearance = Number.parseFloat(getComputedStyle(root).getPropertyValue('--dsh-frame-top-clearance'))
   if (Number.isNaN(clearance)) return min
   return Math.max(min, (root.hasAttribute('data-fullscreen') ? 0 : clearance) + 20)
+}
+
+/** Measure the panel without the height cap from the previous placement. */
+function naturalHeight(panel: HTMLElement): number {
+  const previous = panel.style.maxHeight
+  panel.style.maxHeight = 'none'
+  const height = panel.offsetHeight
+  panel.style.maxHeight = previous
+  return height
 }
 
 /**
@@ -55,13 +69,37 @@ export function useAnchoredPosition(options: AnchoredPositionOptions): AnchoredP
       const rect = anchorRef.current?.getBoundingClientRect()
       if (rect === undefined) return
       const panel = panelRef.current
-      const width = panel?.offsetWidth ?? 0
-      const height = panel?.offsetHeight ?? 0
+      if (panel === null) return
+      const width = panel.offsetWidth
+      const height = naturalHeight(panel)
+      const topMargin = overlayTopMargin(margin)
+      const spaceBelow = Math.max(0, window.innerHeight - margin - rect.bottom - gap)
+      const spaceAbove = Math.max(0, rect.top - gap - topMargin)
+      const fitsBelow = spaceBelow >= height
+      const fitsAbove = spaceAbove >= height
+      // Keep the requested side when it fits. Otherwise flip when the other
+      // side is roomier, so a bottom-anchored chip opens upward instead of
+      // being clamped back over the trigger.
+      const placement: 'top' | 'bottom' = side === 'top'
+        ? (fitsAbove || (!fitsBelow && spaceAbove >= spaceBelow) ? 'top' : 'bottom')
+        : (fitsBelow || (!fitsAbove && spaceBelow >= spaceAbove) ? 'bottom' : 'top')
+      const available = placement === 'top' ? spaceAbove : spaceBelow
+      const renderedHeight = Math.min(height, available)
       let left = align === 'end' ? rect.right - width : rect.left
-      let top = side === 'top' ? rect.top - gap - height : rect.bottom + gap
+      let top = placement === 'top' ? rect.top - gap - renderedHeight : rect.bottom + gap
       if (width > 0) left = Math.min(Math.max(left, margin), window.innerWidth - width - margin)
-      if (height > 0) top = Math.min(Math.max(top, overlayTopMargin(margin)), window.innerHeight - height - margin)
-      setPosition({ left, top })
+      top = Math.min(Math.max(top, topMargin), Math.max(topMargin, window.innerHeight - margin - renderedHeight))
+      const maxHeight = Math.floor(available)
+      setPosition(previous => {
+        if (
+          previous !== null
+          && previous.left === left
+          && previous.top === top
+          && previous.placement === placement
+          && previous.maxHeight === maxHeight
+        ) return previous
+        return { left, top, maxHeight, placement }
+      })
     }
     place()
     window.addEventListener('scroll', place, true)

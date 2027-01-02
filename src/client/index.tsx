@@ -110,6 +110,9 @@ function SkillHubChip(props: PropsRuntime<'conversation.input.left'> & PropsLoca
     gap: PANEL_GAP,
     margin: PANEL_MARGIN,
   })
+  const panelStyle: CSSProperties = panelPosition === null
+    ? UNPLACED
+    : { left: panelPosition.left, top: panelPosition.top, maxHeight: panelPosition.maxHeight }
 
   useEffect(() => {
     if (!open) return
@@ -157,7 +160,9 @@ function SkillHubChip(props: PropsRuntime<'conversation.input.left'> & PropsLoca
           <div
             ref={panelRef}
             className={css.menu}
-            style={panelPosition ?? UNPLACED}
+            style={panelStyle}
+            data-placement={panelPosition?.placement}
+            data-compact={panelPosition !== null && panelPosition.maxHeight < 220 ? '' : undefined}
             role="dialog"
             aria-modal="false"
             aria-label={props.t('chip.aria')}

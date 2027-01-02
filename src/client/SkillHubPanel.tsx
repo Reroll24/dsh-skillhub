@@ -1,8 +1,8 @@
 import { McpPanel, type McpBulkActions } from './McpPanel.tsx'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCordisPluginOutlineRegular,
-  IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconSkillOutlineRegular,
+  IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconGlobeOutlineRegular, IconSearchOutlineRegular, IconSkillOutlineRegular,
   IconWarningOutlineRegular, Input, Menu, Pill,
   Tag, Toast, Tooltip, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -21,6 +21,10 @@ type Node = CatalogNode | GroupChild
 export type WorkspaceOption = { readonly id: string; readonly path: string; readonly title: string }
 export function layerLabel(t: Copy, layer: LayerName): string {
   return t(layer === 'session' ? 'layer.session' : layer === 'project' ? 'layer.project' : 'layer.global')
+}
+/** Short source badge for rows: Global / Project / This Chat. */
+export function sourceLabel(t: Copy, layer: LayerName): string {
+  return layer === 'project' ? t('layer.projectShort') : layerLabel(t, layer)
 }
 export function gateWord(t: Copy, gate: Gate | GroupGate): string {
   return t(gate === 'on' ? 'gate.on' : gate === 'off' ? 'gate.off' : 'gate.mixed')
@@ -73,6 +77,12 @@ function brokenCopy(t: Copy, reason: { kind: string; target?: string }): string 
 function homeLabel(t: Copy, home: HomeKind): string {
   return t(home === 'agent' ? 'home.agent' : home === 'dsh' ? 'home.dsh' : home === 'project-dsh' ? 'home.project-dsh' : 'home.project-agents')
 }
+/** Short, stable labels for the two user-home roots; project roots stay untruncated. */
+function homePathHint(home: HomeKind): string | undefined {
+  if (home === 'agent') return '~/.agents/skills'
+  if (home === 'dsh') return '~/.dsh/skills'
+  return undefined
+}
 function collectSkills(nodes: readonly Node[]): SkillRef[] {
   return nodes.flatMap(node => {
     if (node.kind === 'broken') return []
@@ -81,6 +91,14 @@ function collectSkills(nodes: readonly Node[]): SkillRef[] {
   })
 }
 function collectSkillIds(nodes: readonly Node[]): string[] { return collectSkills(nodes).map(skill => skill.id) }
+function countBroken(nodes: readonly Node[]): number {
+  let total = 0
+  for (const node of nodes) {
+    if (node.kind === 'broken') total += 1
+    else if (node.kind !== 'root-skill') total += countBroken(node.children)
+  }
+  return total
+}
 function countSkills(nodes: readonly Node[]): { on: number; off: number } {
   const skills = collectSkills(nodes)
   const on = skills.filter(skill => skill.gate === 'on').length
@@ -93,6 +111,10 @@ function skillCountLabel(t: Copy, total: number): string { return t(total === 1 
 function folderChildren(node: Node): GroupChild[] {
   if (node.kind === 'broken' || node.kind === 'root-skill') return []
   return node.children.filter(child => child.kind === 'broken' || collectSkillIds([child]).length > 0)
+}
+function hasContent(node: Node): boolean {
+  if (node.kind === 'broken' || node.kind === 'root-skill') return true
+  return node.skill !== null || folderChildren(node).length > 0
 }
 function soleSkill(node: Node): SkillRef | null {
   if (node.kind === 'broken') return null
@@ -156,7 +178,7 @@ export function GateSwitch(props: { gate: Gate | GroupGate; label: string; disab
 }
 type Toggle = (ids: readonly string[], on: boolean) => void
 function SkillLeaf(props: {
-  depth: number; skill: SkillRef; label: string; disabled: boolean; t: Copy; onToggle: Toggle
+  skill: SkillRef; label: string; disabled: boolean; t: Copy; onToggle: Toggle; showSource: boolean
 }) {
   const { skill, t } = props
   const [copied, setCopied] = useState(false)
@@ -166,21 +188,48 @@ function SkillLeaf(props: {
     })
   }
   const name = <span className={css.nameText}>{props.label}</span>
-  return <div className={css.row} data-leaf="" style={{ '--depth': String(props.depth) } as CSSProperties}>
-    <span className={css.chevronGhost} />
+  return <div className={css.row} data-leaf="">
     <div className={css.cell}><div className={css.name}>
       {skill.description ? <Tooltip label={skill.description} side="top" maxWidth={320}>{name}</Tooltip> : name}
-      {skill.collision ? <Tag tone="warning">{t('badge.collision')}</Tag> : null}
+      {skill.collision ? <Tag tone="warning" className={css.tag}>{t('badge.collision')}</Tag> : null}
     </div></div>
-    <div className={css.actions}>
-      <Tooltip label={copied ? t('copy.done') : t('copy.slash', { name: skill.name })} side="top">
-        <button type="button" className={css.slash} aria-label={t('copy.slash', { name: skill.name })}
-          data-copied={copied ? '' : undefined} onClick={copySlash}>/{skill.name}</button>
-      </Tooltip>
-      <GateSwitch gate={skill.gate} label={t('switch.skill', { name: props.label, state: gateWord(t, skill.gate) })}
-        disabled={props.disabled} onChange={on => props.onToggle([skill.id], on)} />
-    </div>
+    {props.showSource ? <span className={css.src}>{sourceLabel(t, skill.source)}</span> : null}
+    <span className={css.grow} />
+    <Tooltip label={copied ? t('copy.done') : t('copy.slash', { name: skill.name })} side="top">
+      <button type="button" className={css.slash} aria-label={t('copy.slash', { name: skill.name })}
+        data-copied={copied ? '' : undefined} onClick={copySlash}>/{skill.name}</button>
+    </Tooltip>
+    <GateSwitch gate={skill.gate} label={t('switch.skill', { name: props.label, state: gateWord(t, skill.gate) })}
+      disabled={props.disabled} onChange={on => props.onToggle([skill.id], on)} />
   </div>
+}
+
+/** One source (or the project-skill group) as a bordered, collapsible card. */
+function SourceCard(props: {
+  label: string; title: string; titleHint?: string; path?: string; countText?: string
+  open: boolean; onToggleOpen?: () => void; toggleLabel?: string
+  headerExtra?: ReactNode; gate?: GroupGate; gateLabel?: string; onGate?: (on: boolean) => void; gateDisabled?: boolean
+  dataAttrs?: Record<string, string>; children: ReactNode
+}) {
+  return <section className={css.card} aria-label={props.label} {...props.dataAttrs}>
+    <div className={css.cardHead}>
+      {props.onToggleOpen
+        ? <button type="button" className={css.cardTitle} aria-expanded={props.open}
+            aria-label={props.toggleLabel} title={props.titleHint} onClick={props.onToggleOpen}>
+            <span className={css.groupName}>{props.title}</span>
+            <IconChevronRightOutlineRegular size={12} className={css.cardChev} />
+          </button>
+        : <span className={css.cardTitleStatic}><span className={css.groupName}>{props.title}</span></span>}
+      {props.path !== undefined ? <span className={css.path} title={props.titleHint}>{props.path}</span> : null}
+      <span className={css.grow} />
+      {props.countText !== undefined ? <span className={css.count}>{props.countText}</span> : null}
+      {props.headerExtra ?? null}
+      {props.gate !== undefined && props.onGate
+        ? <GateSwitch gate={props.gate} label={props.gateLabel ?? props.label} disabled={props.gateDisabled === true} onChange={props.onGate} />
+        : null}
+    </div>
+    {props.open ? <div className={css.cardBody}>{props.children}</div> : null}
+  </section>
 }
 
 export function SkillHubPanel(props: {
@@ -206,7 +255,7 @@ export function SkillHubPanel(props: {
   const [configError, setConfigError] = useState<string>()
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [notice, setNotice] = useState<{ key: SkillHubKey; seq: number }>()
-  const [tab, setTab] = useState<'skills' | 'mcp' | 'settings'>('skills')
+  const [tab, setTab] = useState<'skills' | 'mcp'>('skills')
   const [mcpServerCount, setMcpServerCount] = useState<number>()
   const [mcpBulk, setMcpBulk] = useState<McpBulkActions>()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -268,6 +317,7 @@ export function SkillHubPanel(props: {
   const needle = query.trim().toLowerCase()
   const counts = useMemo(() => catalog ? countSkills(catalog.tree.flatMap(home => home.children)) : { on: 0, off: 0 }, [catalog])
   const allSkillCount = counts.on + counts.off
+  const brokenCount = useMemo(() => catalog ? countBroken(catalog.tree.flatMap(home => home.children)) : 0, [catalog])
   const settingsMode = props.workspaces !== undefined
   const workspaceList = props.workspaces ?? []
   const workspaceItems = workspaceList.map(workspace => ({ id: workspace.path, label: workspace.title || workspace.path }))
@@ -275,7 +325,7 @@ export function SkillHubPanel(props: {
   const projectChildren = settingsMode && catalog !== undefined
     ? catalog.tree.filter(home => home.home === 'project-dsh' || home.home === 'project-agents').flatMap(home => home.children)
     : []
-  const mergedProjectChildren = clusterFlatPacks(projectChildren).filter(node => needle === '' || nodeMatches(node, needle))
+  const mergedProjectChildren = clusterFlatPacks(projectChildren).filter(hasContent).filter(node => needle === '' || nodeMatches(node, needle))
   const projectCounts = countSkills(projectChildren)
   const projectCount = projectCounts.on + projectCounts.off
   const showProjectGroup = settingsMode && catalog?.workspaceSkills === true && workspaceList.length > 0
@@ -284,6 +334,11 @@ export function SkillHubPanel(props: {
   const visibleHomes = catalog === undefined ? [] : settingsMode
     ? catalog.tree.filter(home => home.home === 'agent' || home.home === 'dsh')
     : catalog.tree
+  const filteredHomes = visibleHomes.map(home => ({
+    home,
+    children: clusterFlatPacks(home.children).filter(hasContent).filter(node => needle === '' || nodeMatches(node, needle)),
+  })).filter(row => row.children.length > 0)
+  const hasMatches = filteredHomes.length > 0 || (showProjectGroupContent && mergedProjectChildren.length > 0)
   const canBulk = layerReady && !busy && catalog !== undefined && allSkillCount > 0
   const moreDisabled = tab === 'mcp' ? mcpBulk === undefined || mcpBulk.disabled : !canBulk
   const moreItems = [
@@ -325,7 +380,14 @@ export function SkillHubPanel(props: {
     if (tab === 'mcp') { if (id === 'allOn') mcpBulk?.allOn(); else mcpBulk?.allOff() }
     else void mutate({ kind: 'all', on: id === 'allOn' }, id === 'allOn')
   }
+  const toggleHome = (homeKey: string) => setExpanded(current => ({ ...current, [homeKey]: !(current[homeKey] ?? true) }))
+  const toggleProjectOpen = () => setExpanded(current => ({ ...current, 'project-group': !(current['project-group'] ?? true) }))
+  const showScopeStrip = props.surface === 'page'
   return <div className={css.root} data-surface={props.surface} data-skillhub-panel="" aria-busy={busy || refreshing}>
+    {showScopeStrip ? <div className={css.scopeStrip} role="note">
+      <span className={css.scopeIcon}><IconGlobeOutlineRegular size={14} /></span>
+      <span><b className={css.scopeTitle}>{t('settings.scope.title')}</b> · {t('settings.scope.desc')}</span>
+    </div> : null}
     <div className={css.toolbar}>
       <div className={css.tabs} role="tablist" aria-label={t('tab.aria')}>
         <Pill role="tab" aria-selected={tab === 'skills'} active={tab === 'skills'} onClick={() => setTab('skills')}>
@@ -336,10 +398,6 @@ export function SkillHubPanel(props: {
           <IconCordisPluginOutlineRegular size={13} /><span>{t('tab.mcp')}</span>
           {mcpServerCount !== undefined && mcpServerCount > 0 ? <span className={css.pillCount}>{mcpServerCount}</span> : null}
         </Pill>
-        {settingsMode ? <Pill role="tab" aria-selected={tab === 'settings'} active={tab === 'settings'}
-          onClick={() => setTab('settings')}>
-          <IconSettingsOutlineRegular size={13} /><span>{t('tab.settings')}</span>
-        </Pill> : null}
       </div>
       <div className={css.toolbarEnd}>
         {props.layers.length > 1 ? <div className={css.segment} role="radiogroup" aria-label={t('layer.aria')}>
@@ -348,26 +406,15 @@ export function SkillHubPanel(props: {
             disabled={busy || (name === 'session' && !canWriteSession) || (name === 'project' && !canWriteProject)}
             onClick={() => setLayer(name)}>{layerLabel(t, name)}</button>)}
         </div> : null}
-        {tab !== 'settings' ? <Menu open={moreOpen} onClose={() => setMoreOpen(false)} onSelect={onMoreSelect} items={moreItems} align="end" compact portal
+        <Menu open={moreOpen} onClose={() => setMoreOpen(false)} onSelect={onMoreSelect} items={moreItems} align="end" compact portal
           anchor={<Button variant="ghost" size="sm" icon={<IconEllipsisOutlineRegular size={16} />} aria-label={t('more')} title={t('more')}
-            onClick={() => setMoreOpen(value => !value)} />} /> : null}
+            onClick={() => setMoreOpen(value => !value)} />} />
       </div>
     </div>
     {configError !== undefined ? <p className={css.error} role="alert">
       {t('error.save', { error: configError })}
     </p> : null}
-    {tab === 'settings' ? <div className={css.settingsPage} data-ud-check="skillhub-workspace-setting">
-      <div className={css.settingItem}>
-        <div className={css.settingHeader}>
-          <span className={css.settingTitle}>{t('workspace.settings.title')}</span>
-          <GateSwitch gate={catalog?.workspaceSkills === true ? 'on' : 'off'}
-            label={t('switch.workspace', { state: gateWord(t, catalog?.workspaceSkills === true ? 'on' : 'off') })}
-            disabled={catalog === undefined || savingWorkspace || busy}
-            onChange={on => { void saveWorkspaceSetting(on) }} />
-        </div>
-        <p className={css.settingDesc}>{t('workspace.settings.desc')}</p>
-      </div>
-    </div> : tab === 'mcp' ? <McpPanel surface={props.surface} layer={layer} sessionId={sessionId} folder={folder}
+    {tab === 'mcp' ? <McpPanel surface={props.surface} layer={layer} sessionId={sessionId} folder={folder}
       canWriteSession={canWriteSession} canWriteProject={canWriteProject} layerReady={layerReady}
       onServerCountChange={setMcpServerCount} onBulkActions={setMcpBulk} t={t} /> : <>
       <label className={css.search}><Input className={css.field ?? ''} icon={<IconSearchOutlineRegular size={16} />}
@@ -384,116 +431,123 @@ export function SkillHubPanel(props: {
         {catalog === undefined && error === undefined ? <div className={css.skeleton} aria-label={t('loading')}>
           <div className={css.skel} /><div className={css.skel} /><div className={css.skel} />
         </div> : null}
-        {catalog !== undefined && allSkillCount === 0 && needle === '' && !showProjectGroup ? <div className={css.emptyCard} data-ud-check="skillhub-skills-empty">
+        {catalog !== undefined && allSkillCount === 0 && brokenCount === 0 && needle === '' ? <div className={css.emptyCard} data-ud-check="skillhub-skills-empty">
           <div className={css.emptyIcon}><IconSkillOutlineRegular size={28} /></div>
           <h4 className={css.emptyTitle}>{t('skills.empty.title')}</h4><p className={css.emptyDesc}>{t('skills.empty.desc')}</p>
         </div> : null}
-        {catalog !== undefined && (allSkillCount > 0 || needle !== '' || showProjectGroup) ? <>
-        {visibleHomes.map(home => {
-          const children = clusterFlatPacks(home.children).filter(node => needle === '' || nodeMatches(node, needle))
-          const hideHomeChrome = props.surface === 'popover' && catalog.tree.filter(row => row.children.length > 0).length <= 1
+        {filteredHomes.map(({ home, children }) => {
           const homeKey = `home:${home.home}`
-          const homeOpen = hideHomeChrome || needle !== '' || (expanded[homeKey] ?? true)
+          const homeOpen = needle !== '' || (expanded[homeKey] ?? true)
           const homeCounts = countSkills(home.children)
           const homeIds = collectSkillIds(home.children)
+          const total = homeCounts.on + homeCounts.off
           const label = homeLabel(t, home.home)
-          const toggleOpen = () => setExpanded(current => ({ ...current, [homeKey]: !(current[homeKey] ?? true) }))
-          const tree = children.length === 0 ? <p className={css.empty}>{t(needle === '' ? 'empty.home' : 'empty.search')}</p>
-            : children.map(node => <TreeNode key={node.kind === 'root-skill' ? node.id : node.path} node={node}
-              depth={hideHomeChrome ? 0 : 1} needle={needle} expanded={expanded} setExpanded={setExpanded}
-              disabled={!layerReady || busy} t={t} onToggle={toggleIds} />)
-          return <section key={home.home} className={css.home} aria-label={label}>
-            {!hideHomeChrome ? <div className={css.row} style={{ '--depth': '0' } as CSSProperties} data-folder="">
-              <button type="button" className={css.chevron} aria-expanded={homeOpen}
-                aria-label={t(homeOpen ? 'collapse' : 'expand', { name: label })} onClick={toggleOpen}><IconChevronRightOutlineRegular size={14} /></button>
-              <div className={css.cell}><button type="button" className={css.nameBtn} title={home.path} onClick={toggleOpen}>
-                <span className={css.name}><span className={css.nameText}>{label}</span>
-                  {homeIds.length > 1 ? <Tag tone="quiet">{skillCountLabel(t, homeIds.length)}</Tag> : null}
-                </span>
-              </button></div>
-              <div className={css.actions}><GateSwitch gate={gateFromCounts(homeCounts)}
-                label={t('switch.folder', { name: label, state: gateWord(t, gateFromCounts(homeCounts)) })}
-                disabled={!layerReady || busy || homeIds.length === 0} onChange={on => toggleIds(homeIds, on)} /></div>
-            </div> : null}
-            {homeOpen ? tree : null}
-          </section>
+          const homeGate = gateFromCounts(homeCounts)
+          return <SourceCard key={home.home} label={label} title={label}
+            titleHint={home.path} path={homePathHint(home.home)}
+            countText={total > 0 ? skillCountLabel(t, total) : undefined}
+            open={homeOpen} toggleLabel={t(homeOpen ? 'collapse' : 'expand', { name: label })} onToggleOpen={() => toggleHome(homeKey)}
+            gate={total > 0 ? homeGate : undefined} gateLabel={t('switch.folder', { name: label, state: gateWord(t, homeGate) })}
+            gateDisabled={!layerReady || busy || homeIds.length === 0} onGate={on => toggleIds(homeIds, on)}>
+            {children.map(node => <TreeNode key={node.kind === 'root-skill' ? node.id : node.path} node={node}
+              needle={needle} expanded={expanded} setExpanded={setExpanded}
+              disabled={!layerReady || busy} t={t} onToggle={toggleIds} surface={props.surface} />)}
+          </SourceCard>
         })}
-        </> : null}
-        {showProjectGroupContent ? <section className={css.projectGroup} data-project-skills="" aria-label={t('project.group')}>
-          <div className={css.row} style={{ '--depth': '0' } as CSSProperties}>
-            <button type="button" className={css.chevron} aria-expanded={projectOpen}
-              aria-label={t(projectOpen ? 'collapse' : 'expand', { name: t('project.group') })}
-              onClick={() => setExpanded(current => ({ ...current, 'project-group': !(current['project-group'] ?? true) }))}>
-              <IconChevronRightOutlineRegular size={14} />
-            </button>
-            <div className={css.cell}><button type="button" className={css.nameBtn}
-              onClick={() => setExpanded(current => ({ ...current, 'project-group': !(current['project-group'] ?? true) }))}>
-              <span className={css.name}><span className={`${css.nameText} ${css.projectTitle}`}>{t('project.group')}</span>
-                {projectCount > 1 ? <Tag tone="quiet">{skillCountLabel(t, projectCount)}</Tag> : null}
-              </span>
-            </button></div>
-            <div className={css.actions}><Menu open={workspaceOpen} onClose={() => setWorkspaceOpen(false)}
-              onSelect={id => { setWorkspaceOpen(false); setPickedFolder(id) }} items={workspaceItems} align="end" compact portal
-              anchor={<button type="button" className={css.workspaceSelect} aria-haspopup="menu" aria-expanded={workspaceOpen}
-                aria-label={t('workspace.aria')} title={selectedWorkspace?.path ?? ''} onClick={() => setWorkspaceOpen(value => !value)}>
-                <IconFolderOpenOutlineRegular size={14} />
-                <span className={css.workspacePrefix}>{t('project.workspace')}</span>
-                <span className={css.workspaceName}>{selectedWorkspace?.title || selectedWorkspace?.path || ''}</span>
-                <IconChevronDownOutlineRegular size={14} />
-              </button>} /></div>
-          </div>
-          {projectOpen ? (mergedProjectChildren.length === 0
-            ? <p className={css.projectEmpty}>{t(needle === '' ? 'project.empty' : 'empty.search')}</p>
+        {showProjectGroupContent ? <SourceCard label={t('project.group')} title={t('project.group')}
+          titleHint={selectedWorkspace?.path}
+          countText={skillCountLabel(t, projectCount)} open={projectOpen}
+          toggleLabel={t(projectOpen ? 'collapse' : 'expand', { name: t('project.group') })} onToggleOpen={toggleProjectOpen}
+          dataAttrs={{ 'data-project-skills': '' }}
+          headerExtra={<Menu open={workspaceOpen} onClose={() => setWorkspaceOpen(false)}
+            onSelect={id => { setWorkspaceOpen(false); setPickedFolder(id) }} items={workspaceItems} align="end" compact portal
+            anchor={<button type="button" className={css.workspaceSelect} aria-haspopup="menu" aria-expanded={workspaceOpen}
+              aria-label={t('workspace.aria')} title={selectedWorkspace?.path ?? ''} onClick={() => setWorkspaceOpen(value => !value)}>
+              <IconFolderOpenOutlineRegular size={14} />
+              <span className={css.workspacePrefix}>{t('project.workspace')}</span>
+              <span className={css.workspaceName}>{selectedWorkspace?.title || selectedWorkspace?.path || ''}</span>
+              <IconChevronDownOutlineRegular size={14} />
+            </button>} />}>
+          {mergedProjectChildren.length === 0
+            ? <p className={css.note}>{t(needle === '' ? 'project.empty' : 'empty.search')}</p>
             : mergedProjectChildren.map(node => <TreeNode key={node.kind === 'root-skill' ? node.id : node.path} node={node}
-                depth={1} needle={needle} expanded={expanded} setExpanded={setExpanded}
-                disabled={!layerReady || busy} t={t} onToggle={toggleIds} />)) : null}
+                needle={needle} expanded={expanded} setExpanded={setExpanded}
+                disabled={!layerReady || busy} t={t} onToggle={toggleIds} surface={props.surface} />)}
+          <p className={`${css.note} ${css.projectHint}`}>{t('project.hint')}</p>
+        </SourceCard> : null}
+        {needle !== '' && catalog !== undefined && !hasMatches
+          ? <p className={css.noMatch} role="status">{t('empty.search')}</p> : null}
+        {settingsMode ? <section className={css.card} data-ud-check="skillhub-workspace-setting">
+          <div className={css.cardHead}>
+            <span className={css.cardTitleStatic}><span className={css.groupName}>{t('settings.pluginOptions')}</span></span>
+          </div>
+          <div className={css.cardBody}>
+            <div className={css.optionRow}>
+              <div className={css.optionText}>
+                <div className={css.optionTitle}>{t('workspace.settings.title')}</div>
+                <div className={css.optionDesc}>{t('workspace.settings.desc')}</div>
+              </div>
+              <GateSwitch gate={catalog?.workspaceSkills === true ? 'on' : 'off'}
+                label={t('switch.workspace', { state: gateWord(t, catalog?.workspaceSkills === true ? 'on' : 'off') })}
+                disabled={catalog === undefined || savingWorkspace || busy}
+                onChange={on => { void saveWorkspaceSetting(on) }} />
+            </div>
+          </div>
         </section> : null}
       </div>
-      {notice ? <Toast key={notice.seq} text={t(notice.key)} onDone={() => setNotice(current => current?.seq === notice.seq ? undefined : current)} /> : null}
     </>}
+    {props.surface === 'popover' ? <div className={css.footer}>
+      {tab === 'skills' ? <>
+        <span>{t('footer.summary', { scope: layerLabel(t, layer), on: counts.on, off: counts.off })}</span>
+        <span className={css.footerHint}>{t('footer.settingsHint')}</span>
+      </> : <span className={css.footerHint}>{t('footer.settingsHint')}</span>}
+    </div> : null}
+    {notice ? <Toast key={notice.seq} text={t(notice.key)} onDone={() => setNotice(current => current?.seq === notice.seq ? undefined : current)} /> : null}
   </div>
 }
 function TreeNode(props: {
-  node: Node; depth: number; needle: string; expanded: Record<string, boolean>
+  node: Node; needle: string; expanded: Record<string, boolean>
   setExpanded: (next: Record<string, boolean> | ((current: Record<string, boolean>) => Record<string, boolean>)) => void
-  disabled: boolean; t: Copy; onToggle: Toggle
+  disabled: boolean; t: Copy; onToggle: Toggle; surface: SkillHubSurface
 }) {
   const { node, t } = props
-  const style = { '--depth': String(props.depth) } as CSSProperties
-  if (node.kind === 'broken') return <div className={css.row} data-broken="" style={style}>
-    <span className={css.chevronGhost} /><div className={css.cell}><div className={css.name}>
-      <IconWarningOutlineRegular size={14} /><span className={css.nameText}>{node.name}</span>
-      <Tag tone="danger">{brokenCopy(t, node.reason)}</Tag>
+  if (node.kind === 'broken') return <div className={`${css.row} ${css.broken}`} data-broken="">
+    <div className={css.cell}><div className={css.name}>
+      <span className={css.nameText}>{node.name}</span>
+      <span className={css.brokenIcon}><IconWarningOutlineRegular size={13} /></span>
+      <Tag tone="danger" className={css.tag}>{brokenCopy(t, node.reason)}</Tag>
     </div></div>
   </div>
   const leaf = soleSkill(node)
-  if (leaf) return <SkillLeaf depth={props.depth} skill={leaf} label={node.name} disabled={props.disabled} t={t}
-    onToggle={props.onToggle} />
+  if (leaf) return <SkillLeaf skill={leaf} label={node.name} disabled={props.disabled} t={t}
+    onToggle={props.onToggle} showSource={props.surface === 'popover'} />
   if (node.kind === 'root-skill') return null
   const children = folderChildren(node)
   const ids = collectSkillIds([node])
   const key = node.path
   const open = props.needle !== '' || (props.expanded[key] ?? false)
   const toggleOpen = () => props.setExpanded(current => ({ ...current, [key]: !(current[key] ?? false) }))
-  return <div>
-    <div className={css.row} style={style} data-folder={children.length ? '' : undefined}>
-      {children.length ? <button type="button" className={css.chevron} aria-expanded={open}
-        aria-label={t(open ? 'collapse' : 'expand', { name: node.name })} onClick={toggleOpen}><IconChevronRightOutlineRegular size={14} /></button>
-        : <span className={css.chevronGhost} />}
-      <div className={css.cell}><button type="button" className={css.nameBtn} onClick={toggleOpen} disabled={!children.length}>
+  const visibleChildren = children.filter(child => props.needle === '' || nodeMatches(child, props.needle))
+  return <>
+    <div className={`${css.row} ${css.folderRow}`} data-folder={children.length ? '' : undefined}>
+      {children.length ? <button type="button" className={css.foldChevron} aria-expanded={open}
+        aria-label={t(open ? 'collapse' : 'expand', { name: node.name })} onClick={toggleOpen}>
+        <IconChevronRightOutlineRegular size={12} /></button> : null}
+      <div className={css.cell}><button type="button" className={css.nameBtn} onClick={toggleOpen} disabled={!children.length}
+        aria-expanded={children.length ? open : undefined}>
         <span className={css.name}><span className={css.nameText}>{node.name}</span>
-          {ids.length > 1 ? <Tag tone="quiet">{skillCountLabel(t, ids.length)}</Tag> : null}
+          {ids.length > 1 ? <Tag tone="quiet" className={css.tag}>{skillCountLabel(t, ids.length)}</Tag> : null}
         </span>
       </button></div>
-      <div className={css.actions}><GateSwitch gate={node.gate}
+      <span className={css.grow} />
+      <GateSwitch gate={node.gate}
         label={t('switch.folder', { name: node.name, state: gateWord(t, node.gate) })}
-        disabled={props.disabled || ids.length === 0} onChange={on => props.onToggle(ids, on)} /></div>
+        disabled={props.disabled || ids.length === 0} onChange={on => props.onToggle(ids, on)} />
     </div>
-    {open ? <>
-      {node.skill && children.length ? <SkillLeaf depth={props.depth + 1} skill={node.skill} label={node.skill.name}
-        disabled={props.disabled} t={t} onToggle={props.onToggle} /> : null}
-      {children.filter(child => props.needle === '' || nodeMatches(child, props.needle)).map(child =>
-        <TreeNode key={child.path} {...props} node={child} depth={props.depth + 1} />)}
-    </> : null}
-  </div>
+    {open ? <div className={css.kids}>
+      {node.skill && children.length ? <SkillLeaf skill={node.skill} label={node.skill.name}
+        disabled={props.disabled} t={t} onToggle={props.onToggle} showSource={props.surface === 'popover'} /> : null}
+      {visibleChildren.map(child => <TreeNode key={child.path} {...props} node={child} />)}
+    </div> : null}
+  </>
 }

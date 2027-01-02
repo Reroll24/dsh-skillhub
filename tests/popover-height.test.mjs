@@ -22,12 +22,20 @@ const viewports = [
   { width: 320, height: 320 },
   { width: 320, height: 240 },
 ]
-const wideEnoughForOneToolbarRow = new Set(['800x500', '1280x800', '800x320', '800x240'])
+// Below ~220px of available height the panel enters compact mode (search row
+// and footer hidden), so the Skills/MCP body delta is only meaningful where
+// the search row is still rendered.
+const wideEnoughForOneToolbarRow = new Set(['800x500', '1280x800', '800x320'])
 
 function expectedDialogHeight(viewport) {
   const list = Math.min(480, viewport.height * 0.6)
   const cap = Math.min(640, viewport.height - 24)
-  return Math.min(cap, list + 100)
+  const preferred = Math.min(cap, list + 100)
+  // The fixture pins #mount 16px above the bottom; the trigger is 32px tall.
+  // useAnchoredPosition opens upward (gap 8, margin 12) and never grows past
+  // the room above the trigger.
+  const aboveTrigger = viewport.height - 16 - 32 - 8 - 12
+  return Math.min(preferred, aboveTrigger)
 }
 
 function catalog(count) {
@@ -173,6 +181,7 @@ test('popover dialog box stays the same height on Skills and MCP', {
           if (box.scrollers.length > 1) failures.push(`${label} ${name} has ${box.scrollers.length} vertical scrollers`)
           if (box.pageScroll.scrollHeight !== box.pageScroll.clientHeight) failures.push(`${label} ${name} document overflow`)
           if (box.scroll && box.scroll.lastRowVisible === false) failures.push(`${label} ${name} last row is not reachable`)
+          if (!box.trigger || box.panel.bottom > box.trigger.y - 7.5) failures.push(`${label} ${name} panel covers the trigger ${JSON.stringify({ panel: box.panel, trigger: box.trigger })}`)
         }
         if (Math.abs(skills.panel.height - mcp.panel.height) > 0.5) failures.push(`${label} dialog delta ${skills.panel.height - mcp.panel.height}`)
         if (Math.abs(again.panel.height - mcp.panel.height) > 0.5) failures.push(`${label} return dialog delta ${again.panel.height - mcp.panel.height}`)
@@ -264,6 +273,7 @@ async function measure(page, tab) {
   const box = await page.evaluate(tabName => {
     const root = document.querySelector('[data-skillhub-panel]')
     const panel = document.querySelector('[data-ud-check=skillhub-chip-panel]') ?? root
+    const triggerNode = document.querySelector('[data-skillhub-chip] > button')
     const body = document.querySelector(tabName === 'skills' ? '[data-ud-check=skillhub-tree]' : '[data-ud-check=skillhub-mcp-body]')
     const rect = node => {
       const box = node.getBoundingClientRect()
@@ -277,6 +287,7 @@ async function measure(page, tab) {
     const panelBox = rect(panel)
     return {
       panel: panelBox,
+      trigger: triggerNode ? rect(triggerNode) : null,
       root: rect(root),
       body: rect(body),
       scrollers,

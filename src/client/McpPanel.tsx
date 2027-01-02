@@ -3,7 +3,7 @@ import { Button, IconCordisPluginOutlineRegular, Tag } from '@deepseek-ai/dsh-cl
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LayerName } from './catalog-api.ts'
 import type { SkillHubKey } from './locales.ts'
-import { GateSwitch, gateWord, notifyCatalogChanged, useCatalogRefresh, type SkillHubSurface } from './SkillHubPanel.tsx'
+import { GateSwitch, gateWord, notifyCatalogChanged, sourceLabel, useCatalogRefresh, type SkillHubSurface } from './SkillHubPanel.tsx'
 import css from './SkillHubPanel.module.css'
 
 type Catalog = { servers: { name: string; tools: number; gate: 'on' | 'off'; source: LayerName; supported: boolean }[] }
@@ -112,6 +112,7 @@ export function McpPanel(props: McpPanelProps) {
     return () => props.onBulkActions?.(undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bulkActions])
+  const lockedUnsupported = catalog?.servers.filter(server => !server.supported && server.gate === 'on') ?? []
 
   return (
     <div className={css.mcpBody} data-ud-check="skillhub-mcp-body" aria-busy={busy || refreshing}>
@@ -127,21 +128,25 @@ export function McpPanel(props: McpPanelProps) {
         <h3 className={css.emptyTitle}>{t('mcp.empty.title')}</h3>
         <p className={css.emptyDesc}>{t('mcp.empty.desc')}</p>
       </div> : null}
-      {catalog !== undefined && catalog.servers.length > 0 ? <div className={css.mcpList}>
-        {catalog.servers.map(server => <div key={server.name} className={css.row} data-leaf="">
-          <span className={css.chevronGhost} />
-          <div className={css.cell}><div className={css.name}>
-            <span className={css.nameText}>{server.name}</span>
-            <Tag tone="quiet">{t('mcp.tools', { n: server.tools })}</Tag>
-            {!server.supported ? <Tag tone="warning">{t('mcp.unsupported')}</Tag> : null}
-          </div></div>
-          <div className={css.actions}><GateSwitch
-            gate={server.gate}
-            label={t('switch.mcp', { name: server.name, state: gateWord(t, server.gate) })}
-            disabled={!layerReady || busy || (!server.supported && server.gate === 'on')}
-            onChange={on => void update([server.name], on)}
-          /></div>
-        </div>)}
+      {catalog !== undefined && catalog.servers.length > 0 ? <div className={css.card}>
+        <div className={css.cardBody}>
+          {catalog.servers.map(server => <div key={server.name} className={css.row} data-leaf="">
+            <div className={css.cell}><div className={css.name}>
+              <span className={css.nameText}>{server.name}</span>
+            </div></div>
+            <Tag tone="quiet" className={css.tag}>{t('mcp.tools', { n: server.tools })}</Tag>
+            <span className={css.src}>{sourceLabel(t, server.source)}</span>
+            {!server.supported ? <Tag tone="warning" className={css.tag}>{t('mcp.unsupported')}</Tag> : null}
+            <span className={css.grow} />
+            <GateSwitch
+              gate={server.gate}
+              label={t('switch.mcp', { name: server.name, state: gateWord(t, server.gate) })}
+              disabled={!layerReady || busy || (!server.supported && server.gate === 'on')}
+              onChange={on => void update([server.name], on)}
+            />
+          </div>)}
+          {lockedUnsupported.length > 0 ? <p className={css.note}>{t('mcp.unsupported.reason')}</p> : null}
+        </div>
       </div> : null}
     </div>
   )
